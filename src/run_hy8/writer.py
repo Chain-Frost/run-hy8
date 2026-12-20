@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tempfile
 from enum import Enum
+from io import StringIO
 from itertools import pairwise
 from pathlib import Path
 from typing import TextIO, cast
@@ -50,15 +51,23 @@ class Hy8FileWriter:
         self.project: Hy8Project = project
         self.version: float = version
 
-    def write(self, output_path: Path, *, overwrite: bool = True) -> Path:
-        """Validate the project and write it to a .hy8 file on disk."""
-        output_path = output_path.with_suffix(".hy8")
+    def validate(self) -> None:
+        """Check all model and serialization rules without touching the filesystem."""
+        self._validate_project()
+        with StringIO() as buffer:
+            self._write_project(buffer)
+
+    def _validate_project(self) -> None:
         errors: list[str] = self.project.validate()
         errors.extend(self._serialization_validation_errors())
         if errors:
             message: str = "HY-8 project validation failed:\n" + "\n".join(errors)
             raise ValueError(message)
 
+    def write(self, output_path: Path, *, overwrite: bool = True) -> Path:
+        """Validate the project and write it to a .hy8 file on disk."""
+        output_path = output_path.with_suffix(".hy8")
+        self._validate_project()
         if output_path.exists() and not overwrite:
             msg = f"{output_path} already exists. Set overwrite=True to replace it."
             raise FileExistsError(msg)
@@ -242,13 +251,9 @@ class Hy8FileWriter:
 
     def _flow_range_values(self, flow: FlowDefinition) -> tuple[float, float, float]:
         """Return the min/design/max tuple HY-8 uses for min-design-max flows."""
-        # This ensures the flow definition's attributes are synchronized with the
-        # sequence values before being written.
         if flow.method is FlowMethod.MIN_DESIGN_MAX:
-            values: list[float] = flow.sequence()
-            if len(values) >= 3:
-                flow.minimum, flow.design, flow.maximum = values[0], values[1], values[2]
-            return flow.minimum, flow.design, flow.maximum
+            minimum, design, maximum = flow.sequence()
+            return minimum, design, maximum
         return flow.minimum, flow.design, flow.maximum
 
     def _write_tailwater(self, handle: TextIO, tailwater: TailwaterDefinition) -> None:

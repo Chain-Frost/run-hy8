@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
-from run_hy8 import CulvertBarrel, CulvertCrossing, hydraulics, load_project_from_hy8
+from run_hy8 import CulvertBarrel, CulvertCrossing, Hy8Executable, hydraulics, load_project_from_hy8
 from run_hy8.hydraulics import FlowSearchError, _FlowSearch
 from run_hy8.results import Hy8ResultRow, Hy8Results
 
@@ -89,8 +90,7 @@ def test_public_search_expands_before_bisecting_near_target_signs(
         return Hy8Results({"flow": flows, "headwater": heads})
 
     monkeypatch.setattr(hydraulics, "_write_and_run", fake_run)
-    executable = tmp_path / "unused.exe"
-    executable.touch()
+    executable = Mock(spec_set=Hy8Executable)
     crossing = CulvertCrossing(name="Synthetic", culverts=[CulvertBarrel()])
     result = crossing.q_from_hw(10.005, q_hint=1.0, hy8=executable, workspace=tmp_path)
     assert result.computed_flow == pytest.approx(2.0)
@@ -127,9 +127,7 @@ def test_public_search_is_bounded_and_preserves_resolvable_case(
         return Hy8Results({"flow": flows, "headwater": heads})
 
     monkeypatch.setattr(hydraulics, "_write_and_run", fake_run)
-    # Execution is mocked, so constructor validation must not require native HY-8.
-    executable = tmp_path / "unused.exe"
-    executable.touch()
+    executable = Mock(spec_set=Hy8Executable)
     crossing = CulvertCrossing(name="Synthetic", culverts=[CulvertBarrel()])
     if curve == "smooth":
         result = crossing.q_from_hw(10.0, q_hint=1.0, hy8=executable, workspace=tmp_path)

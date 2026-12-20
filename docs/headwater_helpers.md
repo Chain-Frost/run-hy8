@@ -9,9 +9,20 @@ not modified.
 All three helpers accept `roadway_overtopping=RoadwayOvertoppingPolicy.ERROR`
 by default. Use `WARN` or `ALLOW` for intentional overtopping, including all
 intermediate inverse-search runs. See [roadway contracts](roadway_overtopping.md).
-Computed result quantities are SI; requested values and flow hints follow the
-input project's geometry/flow unit convention. HY-8's HW/D profile value is
-exposed as a ratio, rather than a depth in metres.
+Computed results use SI units. Enter requested values and flow hints in the
+project's units. The reader converts imported `.hy8` projects to SI.
+
+| Quantity | SI project | English project |
+| --- | --- | --- |
+| Requested discharge and `q_hint` | m³/s | ft³/s |
+| Requested headwater elevation | m | ft |
+| Computed discharge and roadway discharge | m³/s | m³/s |
+| Computed headwater elevation | m | m |
+| HW/D | Dimensionless | Dimensionless |
+
+For example, a request for 100 ft³/s in an English project should return
+approximately 2.832 m³/s in `computed_flow`. Convert the result back to ft³/s
+before passing it as a new `q_hint` in that project.
 
 HY-8 must be installed and configured before using these methods. By default,
 the helpers use the path resolved by `Hy8Executable`; pass `hy8=Path(...)` or an
@@ -32,8 +43,10 @@ crossing = project.crossings[0]
 
 ### Headwater for a discharge
 
-`hw_from_q` runs a single user-defined discharge and returns the matching HY-8
-result row:
+`hw_from_q` requests a single discharge and returns the matching HY-8 result
+row. For existing reports, use `Hy8Results.require_flow` with a discharge in
+m³/s. Reserve `nearest` for exploratory queries where the actual discharge
+may differ from the requested value.
 
 ```python
 result = crossing.hw_from_q(q=12.5, project=project)
@@ -66,8 +79,8 @@ print(result.computed_headwater)
 
 The optional `q_hint` gives the adaptive search a useful starting point. The
 helper samples seed flows, finds values that bracket the target headwater,
-subdivides the bracket, and interpolates a final candidate. It raises
-`FlowSearchError` when it cannot converge:
+and refines the bracket. The returned discharge comes from a sampled row.
+It raises `FlowSearchError` when it cannot converge.
 
 Acceptance requires sampled flows on both sides of the candidate, with
 headwaters below and above the target's existing **0.01 m** tolerance band.
@@ -112,11 +125,9 @@ result = crossing.q_for_hwd(
 )
 ```
 
-The calculation supports circular and box culverts. It uses the first culvert
-definition's inlet invert and characteristic dimension:
-
-- Circular culvert: span
-- Box culvert: rise
+The calculation uses the first culvert definition's inlet invert and
+characteristic dimension. Circular culverts use the span. Box and elliptical
+culverts use the rise.
 
 Every culvert definition in the crossing must have the same shape. The first
 definition supplies the characteristic dimension when same-shaped definitions
@@ -136,8 +147,10 @@ for crossing_name, result in headwaters.items():
     print(crossing_name, result.computed_headwater)
 ```
 
-Results normally use the crossing name as their key. Duplicate names receive a
-suffix such as `"Crossing 1 (duplicate #2)"` so no result is overwritten.
+These helpers run each crossing separately. Duplicate names receive a suffix
+such as `"Crossing 1 (duplicate #2)"`, skipping names already present in the
+project. When running all crossings together in one HY-8 file, use unique
+names. The result parser rejects duplicate crossing summaries in one report.
 
 ## Result fields
 
@@ -157,7 +170,10 @@ the culvert discharge, flow type, outlet velocity, inlet- and outlet-control
 depths, and full/free barrel lengths for the selected flow. Control-depth
 asterisks written by HY-8 are retained in the corresponding `_qualifier`
 field instead of being discarded or converting the numeric value to `NaN`.
-Numeric values remain in the unit system used by the HY-8 report.
+Lengths and depths are in metres, discharge in m³/s and velocity in m/s.
+The `row.profile_fields` mapping retains the original HY-8 strings. Use
+`row.headwater_to_depth_ratio` for HW/D when a profile matches. The legacy
+`row.headwater_depth` field is `NaN` because the profile provides a ratio.
 
 ### HY-8 control-depth qualifiers
 
@@ -203,5 +219,8 @@ result = crossing.q_from_hw(
 )
 ```
 
-Caller-supplied workspace directories are never deleted. Use separate
-directories for concurrent calculations to avoid filename collisions.
+Caller-supplied workspace directories are retained. Each solver invocation
+creates its own subdirectory under the workspace so that a repeated run
+cannot pick up an earlier report. Project helpers group those runs by
+crossing. To locate retained reports, use `result.workspace.rglob("*.rst")`
+when `keep_files=True`.

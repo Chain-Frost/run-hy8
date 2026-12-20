@@ -37,7 +37,7 @@ JSONMapping = Mapping[str, Any]
 
 def load_project_from_json(path: Path) -> Hy8Project:
     """Read a JSON file from disk and create a `Hy8Project`."""
-    raw_data: Any = json.loads(path.read_text(encoding="utf-8"))
+    raw_data: Any = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(raw_data, Mapping):
         msg = "Top-level JSON document must be an object."
         raise TypeError(msg)

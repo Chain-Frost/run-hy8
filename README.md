@@ -3,7 +3,7 @@
 run hy8 and parse outputs via python
 
 Utilities for assembling HY-8 project files and running the HY-8 executable from Python. The focus is on a
-pythonic, extensible object model that can be imported into other scripts, with Windows/Python 3.11, 3.12, 3.13 and 3.14 as the supported runtimes.
+pythonic, extensible object model that can be imported into other scripts, with Windows/Python 3.11 through 3.15 as the supported runtimes.
 
 ## Highlights
 
@@ -46,15 +46,27 @@ from run_hy8 import (
     CulvertCrossing,
     CulvertBarrel,
     FlowDefinition,
+    FlowMethod,
     Hy8FileWriter,
+    RoadwayProfile,
 )
 
 project = Hy8Project(title="Sample project", designer="River Engineer")
 crossing = CulvertCrossing(name="Crossing 1")
-crossing.flow = FlowDefinition(minimum=10.0, design=25.0, maximum=50.0)
+crossing.flow = FlowDefinition(method=FlowMethod.MIN_DESIGN_MAX, minimum=1.0, design=1.5, maximum=2.0)
 crossing.tailwater.constant_elevation = 99.1
 crossing.tailwater.invert_elevation = 99.0
-crossing.culverts.append(CulvertBarrel(name="Barrel 1", span=1.2, rise=1.2))
+crossing.roadway = RoadwayProfile(width=10.0, stations=[-10.0, 10.0], elevations=[110.0, 110.0])
+crossing.culverts.append(
+    CulvertBarrel(
+        name="Barrel 1",
+        span=1.2,
+        rise=1.2,
+        inlet_invert_elevation=99.2,
+        outlet_invert_station=20.0,
+        outlet_invert_elevation=99.0,
+    )
+)
 project.crossings.append(crossing)
 
 writer = Hy8FileWriter(project)
@@ -166,8 +178,8 @@ round_tripped = Hy8FileWriter(project).write(Path("output/round_trip.hy8"))
 print(f"Serialized {round_tripped}")
 ```
 
-This is the same pipeline used in `tests/test_reader.py` to guarantee that we can faithfully read and re-write reference
-projects supplied by HY-8.
+The reader converts project dimensions and flows to SI. Review the supported fields before
+rewriting an existing file. The writer only serializes the features represented by the model.
 
 ## Parsing HY-8 outputs
 
@@ -183,11 +195,11 @@ crossing = "Crossing 1"
 rst_data = parse_rst(Path("output/sample.rst"))
 rsql_profiles = parse_rsql(Path("output/sample.rsql"))
 
-series = rst_data.get(crossing, {})
+series = rst_data[crossing]
 profiles = rsql_profiles.get(crossing, [])
 results = Hy8Results(series, profiles)
-best_design = results.nearest(target=50.0)
-print(f"Design headwater: {best_design.headwater_elevation}")
+best_design = results.require_flow(1.5)
+print(f"Design headwater: {best_design.headwater_elevation} m")
 ```
 
 Each result row also retains diagnostics for every culvert in the crossing. The
@@ -206,8 +218,9 @@ for culvert in best_design.culverts:
 
 HY-8 occasionally appends `*` or `**` to a reported control depth. The numeric
 portion remains available as a float and the marker is retained separately in
-`inlet_control_depth_qualifier` or `outlet_control_depth_qualifier`. Numeric
-values remain in the unit system used by the HY-8 report. See the
+`inlet_control_depth_qualifier` or `outlet_control_depth_qualifier`. Parsed hydraulic
+results use SI units (m, m³/s, m/s) even when HY-8 displays English units.
+Profile fields in `raw_fields` retain the original strings. See the
 [HY-8 control-depth qualifier legend](docs/headwater_helpers.md#hy-8-control-depth-qualifiers)
 for the meaning and limitations of `*` and `**`.
 
@@ -244,6 +257,7 @@ by the checked-in `sample_project.json`:
     {
       "name": "Crossing A",
       "flow": {
+        "method": "min-design-max",
         "minimum": 10,
         "design": 25,
         "maximum": 40
@@ -266,7 +280,10 @@ by the checked-in `sample_project.json`:
           "material": "concrete",
           "inlet_configuration": "square-edge-with-headwall",
           "span": 4.0,
-          "rise": 4.0
+          "rise": 4.0,
+          "inlet_invert_elevation": 98.5,
+          "outlet_invert_station": 60.0,
+          "outlet_invert_elevation": 98.0
         }
       ]
     }
@@ -280,7 +297,7 @@ python -m run_hy8 build --config project.json --output output/sample.hy8 --overw
 
 If you pass `--run-exe path\to\HY864.exe` the CLI will immediately call `-OpenRunSave` after writing the project.
 
-To lint a configuration without touching the filesystem:
+To check a configuration without writing a project file:
 
 ```powershell
 python -m run_hy8 build --config sample_project.json --output ignored.hy8 --validate-only
@@ -365,3 +382,34 @@ It is not published or installed; the supported entry points are the automated r
 import it via `from .hy8runner.hy8_runner import Hy8Runner`.
 
 Python compatibility evidence: [24 November 2026 record](docs/work/2026-11-24-python311-compatibility.md).
+
+## Spreadsheet batch comparison
+
+Install `python -m pip install "run-hy8[excel]"` on Windows. In a checkout,
+use `python -m pip install -e ".[excel]"`. The batch file and
+`scripts/batch_hy8_compare.py` call the same library workflow.
+
+```powershell
+python -m run_hy8.batch_compare --input results-to-check.xlsx --output comparison.csv --workdir hy8_batches --exe "C:\Program Files\HY-8 8.00\HY864.exe" --max-scenarios 0
+```
+
+The default limit is 20 nonzero rows. Use zero for all. The first sheet
+requires `internalName`, `Chan ID`, `Q`, `V`, `US_h`, `DS_h`, `Length`,
+`n or Cd`, `US Invert`, `DS Invert`, `Height` and `number_interp`. Supply SI
+values, elevations on a common datum, Manning's n and a positive integer
+barrel count. Check the source first. This comparison assumes circular
+concrete pipes with square-edge headwalls. Height is the diameter.
+The artificial flat crest sits ten diameters above the upstream invert to
+keep the road out of the culvert comparison. Each batch checks for actual
+roadway discharge. The separate ryan-tools TUFLOW bridge has its own defaults.
+
+Invalid inputs stop processing. For valid inputs each selected scenario gets
+a CSV row, including worker failures. Check the exit code and the status,
+message and workdir columns. Repeated runs preserve prior run directories.
+A completed comparison replaces the requested CSV even when it includes errors.
+
+Each HY-8 process has a 600-second timeout. Pass a positive finite number of
+seconds as `Hy8Executable(timeout=...)` to change it for a Python caller.
+The build CLI runs in a fresh directory and publishes the checked project,
+RST and optional RSQL. With `--overwrite`, it moves prior outputs into a
+sibling `previous-hy8-*` directory after validation.

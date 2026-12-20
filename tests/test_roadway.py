@@ -245,7 +245,7 @@ def test_inverse_interpolation_uses_si_headwater(
     assert result.computed_flow == pytest.approx(headwater_si - 10, abs=1e-7)
     assert result.computed_headwater == pytest.approx(headwater_si, abs=1e-7)
     assert result.requested_headwater == requested
-    assert len(list(tmp_path.glob("*.hy8"))) == 2
+    assert len(list(tmp_path.rglob("*.hy8"))) == 2
 
 
 @pytest.mark.parametrize("method", ["q_from_hw", "q_for_hwd"])
@@ -307,7 +307,7 @@ def test_executable_single_irregular_flow_is_padded_safely(tmp_path: Path) -> No
     assert result.row is not None
     assert result.row.roadway_discharge > 0
     assert result.computed_flow == 20
-    saved = load_project_from_hy8(next(tmp_path.glob("*.hy8")))
+    saved = load_project_from_hy8(next(tmp_path.rglob("*.hy8")))
     assert len(saved.crossings[0].flow.sequence()) == 3
 
 

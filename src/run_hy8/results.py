@@ -10,6 +10,9 @@ from typing import Literal, TypedDict
 
 from .units import CFS_TO_CMS, FT_TO_METRES
 
+# HY-8 8 reports discharge to 0.01 of the display unit.
+_HALF_FLOW_INCREMENT = 0.005
+
 ValueKey = Literal["flow", "headwater", "velocity"]
 SummaryKey = Literal["roadway", "iterations"]
 
@@ -64,6 +67,7 @@ class Hy8Series(TypedDict, total=False):
     """Normalized HY-8 result vectors keyed by crossing name."""
 
     flow: list[float]
+    flow_tolerance_si: float
     headwater: list[float]
     velocity: list[float]
     roadway: list[float]
@@ -100,12 +104,16 @@ def parse_rst(path: Path) -> dict[str, Hy8Series]:
                 summary_crossing = crossing_name
                 current_culvert = None
                 current_table = "crossing"
-                data.setdefault(crossing_name, Hy8Series(culverts=[]))
+                if crossing_name in data:
+                    msg = f"Duplicate HY-8 crossing summary for {crossing_name!r} in {path}."
+                    raise ValueError(msg)
+                data[crossing_name] = Hy8Series(culverts=[])
                 continue
             # If in a summary block, parse the roadway discharge and iteration counts.
             if summary_crossing and current_table == "crossing":
                 if line.startswith(RST_VALUE_LABELS["flow"]):
                     data[summary_crossing]["flow"] = parse_series(line)
+                    data[summary_crossing]["flow_tolerance_si"] = _HALF_FLOW_INCREMENT * _report_unit_factor(line)
                 elif line.startswith(RST_VALUE_LABELS["headwater"]):
                     data[summary_crossing]["headwater"] = parse_series(line)
                 for key, label in SUMMARY_LABELS.items():
@@ -362,6 +370,28 @@ class Hy8ResultRow:
         )
 
 
+def _matches_flow(flow: float, target: float, tolerance: float) -> bool:
+    """Allow for binary rounding at a report increment boundary."""
+    return (
+        math.isfinite(flow)
+        and math.isfinite(target)
+        and abs(flow - target) <= tolerance + math.ulp(flow) + math.ulp(target)
+    )
+
+
+def _matched_profiles(
+    flows: list[float], profiles: list[FlowProfile], tolerance: float
+) -> dict[int, FlowProfile | None]:
+    """Attach optional profiles only for unambiguous one-to-one matches."""
+    matches: dict[int, FlowProfile | None] = {}
+    for profile in profiles:
+        indices = [idx for idx, flow in enumerate(flows) if _matches_flow(flow, profile.flow, tolerance)]
+        if len(indices) == 1:
+            idx = indices[0]
+            matches[idx] = profile if idx not in matches else None
+    return matches
+
+
 class Hy8Results:
     """Aggregated HY-8 output that merges .rst and .rsql data."""
 
@@ -377,17 +407,15 @@ class Hy8Results:
         iterations: list[str] = entry.get("iterations") or []
         flow_types: list[str] = entry.get("flow_type") or []
         culvert_series: list[Hy8CulvertSeries] = entry.get("culverts") or []
-        profiles = profiles or []
+        self.flow_tolerance_si = entry.get("flow_tolerance_si", _HALF_FLOW_INCREMENT)
+        matched = _matched_profiles(flows, profiles or [], self.flow_tolerance_si)
         self.rows: list[Hy8ResultRow] = []
         for idx, flow in enumerate(flows):
             head = headwaters[idx] if idx < len(headwaters) else math.nan
             vel = velocities[idx] if idx < len(velocities) else math.nan
             roadway_val = roadway[idx] if idx < len(roadway) else math.nan
             iteration = iterations[idx] if idx < len(iterations) else ""
-            profile: FlowProfile | None = nearest_profile(profiles, flow)
-            if profile is not None and abs(profile.flow - flow) > 0.005:
-                # .rsql may contain only the selected profile, not every .rst row.
-                profile = None
+            profile = matched.get(idx)
             flow_type_text: str = flow_types[idx] if idx < len(flow_types) else ""
             profile_type: str = profile.flow_type if profile else ""
             row: Hy8ResultRow = Hy8ResultRow(
@@ -426,8 +454,31 @@ class Hy8Results:
             return None
         return f"{_format_float(flows[0])}↔{_format_float(flows[-1])}"
 
+    def require_flow(self, target: float) -> Hy8ResultRow:
+        """Require a unique reported discharge in m³/s with finite headwater."""
+        rows = [row for row in self.rows if _matches_flow(row.flow, target, self.flow_tolerance_si)]
+        if len(rows) != 1:
+            msg = (
+                f"Expected one HY-8 row for Q={target:.12g} m³/s "
+                f"within ±{self.flow_tolerance_si:.9g} m³/s, found {len(rows)}."
+            )
+            raise ValueError(msg)
+        row = rows[0]
+        if not math.isfinite(row.headwater_elevation):
+            msg = f"HY-8 headwater is missing or non-finite at Q={row.flow:.12g} m³/s."
+            raise ValueError(msg)
+        return row
+
+    def require_flows(self, targets: list[float]) -> list[Hy8ResultRow]:
+        """Match a batch in request order without reusing rounded report rows."""
+        rows = [self.require_flow(target) for target in targets]
+        if len({row.flow for row in rows}) != len(rows):
+            msg = "Multiple requested discharges match the same HY-8 report row."
+            raise ValueError(msg)
+        return rows
+
     def nearest(self, target: float) -> Hy8ResultRow | None:
-        """Return the result row whose flow is nearest to the target."""
+        """Return the nearest diagnostic row without enforcing a match tolerance."""
         best_row: Hy8ResultRow | None = None
         best_delta = float("inf")
         for row in self.rows:

@@ -50,8 +50,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--flow",
         type=float,
-        default=300.0,
-        help="Discharge used for hw_from_q / crossing_hw_from_q (default: 300.0).",
+        default=9.0,
+        help="Discharge in m3/s used for hw_from_q / crossing_hw_from_q (default: 9.0).",
     )
     parser.add_argument(
         "--hw-d",
@@ -76,35 +76,39 @@ def load_reference_crossing() -> tuple[Hy8Project, CulvertCrossing]:
 
 
 def build_manual_crossing() -> tuple[Hy8Project, CulvertCrossing]:
+    """Reconstruct the reference in the SI units returned by the reader."""
     project = Hy8Project(title="Manual HDPE example", units=UnitSystem.SI, exit_loss_option=0)
     crossing = CulvertCrossing(name=REFERENCE_NAME)
 
     flow = FlowDefinition(method=FlowMethod.USER_DEFINED)
     for value, label in (
-        (282.517334, "q"),
-        (317.832, "w"),
-        (353.146667, "e"),
+        (8.0, "q"),
+        (9.0, "w"),
+        (10.0, "e"),
     ):
         flow.add_user_flow(value, label)
     crossing.flow = flow
 
     crossing.tailwater.set_constant(elevation=0.0, invert=0.0)
 
-    crossing.roadway.width = 32.808399
+    crossing.roadway.width = 10.0
     crossing.roadway.surface = RoadwaySurface.PAVED
-    crossing.roadway.stations = [0.0, 32.808399]
-    crossing.roadway.elevations = [30.183727, 30.183727]
+    crossing.roadway.stations = [0.0, 10.0]
+    crossing.roadway.elevations = [9.2, 9.2]
 
     barrel = CulvertBarrel(
         name="Culvert 1",
-        span=2.952756,
-        rise=2.952756,
+        span=0.9,
+        rise=0.9,
         shape=CulvertShape.CIRCLE,
         material=CulvertMaterial.HDPE,
+        # Match both BARRELDATA fields in the reference file.
+        manning_n_top=0.012,
+        manning_n_bottom=0.0,
         number_of_barrels=11,
         inlet_invert_station=0.0,
-        inlet_invert_elevation=0.656168,
-        outlet_invert_station=82.020997,
+        inlet_invert_elevation=0.2,
+        outlet_invert_station=25.0,
         outlet_invert_elevation=0.0,
         inlet_type=InletType.STRAIGHT,
         inlet_configuration=CircularHdpeInlet.SQUARE_EDGE_WITH_HEADWALL,
@@ -163,7 +167,10 @@ def ensure_manual_matches(reference: CulvertCrossing, manual: CulvertCrossing) -
                 ("Culvert span", almost_equal(ref_barrel.span, manual_barrel.span)),
                 ("Culvert rise", almost_equal(ref_barrel.rise, manual_barrel.rise)),
                 ("Culvert material", ref_barrel.material is manual_barrel.material),
+                ("Manning fields", ref_barrel.resolved_manning_values() == manual_barrel.resolved_manning_values()),
                 ("Culvert barrels", ref_barrel.number_of_barrels == manual_barrel.number_of_barrels),
+                ("Inlet station", almost_equal(ref_barrel.inlet_invert_station, manual_barrel.inlet_invert_station)),
+                ("Outlet station", almost_equal(ref_barrel.outlet_invert_station, manual_barrel.outlet_invert_station)),
                 ("Inlet invert", almost_equal(ref_barrel.inlet_invert_elevation, manual_barrel.inlet_invert_elevation)),
                 (
                     "Outlet invert",

@@ -1,5 +1,5 @@
 @echo off
-setlocal EnableDelayedExpansion
+setlocal DisableDelayedExpansion
 
 rem Root of the repository (trailing slash preserved by %~dp0)
 set "REPO_ROOT=%~dp0"
@@ -37,7 +37,7 @@ if not exist "%HY8_EXE%" (
 
 rem Prepend src/ to PYTHONPATH so imports succeed without installation
 if defined PYTHONPATH (
-    set "PYTHONPATH=%RUN_HY8_DIR%\src;!PYTHONPATH!"
+    set "PYTHONPATH=%RUN_HY8_DIR%\src;%PYTHONPATH%"
 ) else (
     set "PYTHONPATH=%RUN_HY8_DIR%\src"
 )
@@ -51,7 +51,7 @@ echo   Batch   : %BATCH_SIZE% crossings / process
 echo   Workers : %WORKERS%
 echo.
 
-%PYTHON_CMD% "%RUN_HY8_DIR%\scripts\batch_hy8_compare.py" ^
+%PYTHON_CMD% -m run_hy8.batch_compare ^
     --input "%INPUT_FILE%" ^
     --exe "%HY8_EXE%" ^
     --output "%OUTPUT_FILE%" ^
@@ -69,5 +69,5 @@ if not "%EXIT_CODE%"=="0" (
 )
 
 echo HY-8 batch comparison completed successfully.
-echo Results written to "%OUTPUT_FILE%".
+
 exit /b 0
