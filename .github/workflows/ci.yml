@@ -22,8 +22,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Minimum on PRs; minimum and latest before release.
-        python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.11"]' || '["3.11","3.14"]') }}
+        # Minimum on ordinary PRs. Request the full matrix with [matrix] in a PR title.
+        python-version: ${{ fromJSON(contains(github.event.pull_request.title, '[matrix]') && '["3.11","3.12","3.13","3.14","3.15"]' || github.event_name == 'pull_request' && '["3.11"]' || '["3.11","3.14","3.15"]') }}
 
     steps:
       - name: Checkout repository
@@ -44,7 +44,7 @@ jobs:
       - name: Install package and pytest
         shell: pwsh
         run: |
-          python -m pip install -e . pytest
+          python -m pip install -e .[excel] pytest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify Python ${{ matrix.python-version }} import
