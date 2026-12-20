@@ -80,3 +80,43 @@ def _run_hy8_and_wait(executable: Hy8Executable, hy8_file: Path) -> None:
     if completed.returncode != 0:  # pragma: no cover - defensive guard
         msg = f"HY-8 execution failed: {completed.stderr.strip()}"
         raise RuntimeError(msg)
+
+
+@pytest.mark.parametrize(
+    ("key", "payload"),
+    [
+        ("TAILWATERTYPE", "999"),
+        ("TAILWATERTYPE", "5"),
+        ("TAILWATERTYPE", "unknown"),
+        ("TWRATINGCURVE", "0 NaN 0 0"),
+        ("NUMRATINGCURVE", "0"),
+        ("ROADWIDTH", "inf"),
+        ("ROADWAYPOINT", "0 missing 0"),
+        ("DISCHARGEXYUSER_Y", "invalid"),
+        ("DISCHARGEXYUSER", "4"),
+        ("DISCHARGEXYUSER", "2"),
+        ("DISCHARGEMETHOD", "bad"),
+        ("DISCHARGERANGE", "1 2"),
+        ("BARRELDATA", "1 2 invalid 0 0"),
+        ("INVERTDATA", "0 4 30"),
+        ("NUMBEROFBARRELS", ""),
+        ("NUMCROSSINGS", "6"),
+        ("NUMSTATIONS", "3"),
+        ("NUMCULVERTS", "2"),
+    ],
+)
+def test_rejects_bad_numeric_cards(tmp_path: Path, key: str, payload: str) -> None:
+    lines = EXAMPLE_FILE.read_text(encoding="utf-8").splitlines()
+    index = next(i for i, line in enumerate(lines) if line.startswith(f"{key} "))
+    lines[index] = f"{key} {payload}"
+    path = tmp_path / "invalid.hy8"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    with pytest.raises(ValueError, match=key):
+        load_project_from_hy8(path)
+
+
+def test_rejects_truncated_project(tmp_path: Path) -> None:
+    path = tmp_path / "truncated.hy8"
+    path.write_text(EXAMPLE_FILE.read_text(encoding="utf-8").split("ENDPROJECTFILE")[0], encoding="utf-8")
+    with pytest.raises(ValueError, match="Unexpected end"):
+        load_project_from_hy8(path)

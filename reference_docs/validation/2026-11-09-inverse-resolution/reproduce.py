@@ -82,7 +82,7 @@ def main() -> None:
     forward: list[dict[str, float]] = []
     for q in (0.05, 0.10, 0.149540795, 0.20):
         result = crossing.hw_from_q(q, project=project, hy8=executable, workspace=root / f"q-{q}", keep_files=True)
-        plot = next((root / f"q-{q}").glob("*.plt")).read_text()
+        plot = next((root / f"q-{q}").rglob("*.plt")).read_text()
         profiles = re.split(r"(?m)^FlowProfile: \d+", plot)[1:]
 
         def profile_distance(block: str, target: float = q) -> float:

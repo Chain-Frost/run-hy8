@@ -1,7 +1,7 @@
 # run-hy8 documentation
 
 `run-hy8` provides a Windows-only Python interface for generating, reading,
-executing, and analysing HY-8 version 8 culvert projects. Python 3.13 and 3.14
+executing, and analysing HY-8 version 8 culvert projects. Python 3.11 through 3.15
 are supported by the current package.
 
 For installation, usage examples, release information, and limitations, see the

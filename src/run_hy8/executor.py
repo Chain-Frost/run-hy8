@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import subprocess
 from _collections_abc import Sequence
@@ -24,14 +25,19 @@ class Hy8Executable:
 
     _default_path: Path | None = None
 
-    def __init__(self, exe_path: Path | None = None) -> None:
+    def __init__(self, exe_path: Path | None = None, *, timeout: float = 600.0) -> None:
         """Initializes the Hy8Executable instance.
 
         Args:
             exe_path: An optional path to a specific HY-8 executable. If not
                 provided, the path is resolved from environment variables, a
                 configuration file, or the default installation location.
+            timeout: Maximum seconds per invocation, including report generation.
         """
+        if not math.isfinite(timeout) or timeout <= 0:
+            msg = "HY-8 timeout must be finite and positive."
+            raise ValueError(msg)
+        self.timeout = timeout
         resolved: Path = Path(exe_path) if exe_path is not None else self.default_path()
         self.exe_path: Path = resolved
         self._ensure_windows()
@@ -171,7 +177,9 @@ class Hy8Executable:
         startup = subprocess.STARTUPINFO()
         startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         startup.wShowWindow = subprocess.SW_HIDE
-        return subprocess.run(command, check=check, capture_output=True, text=True, startupinfo=startup)
+        return subprocess.run(
+            command, check=check, capture_output=True, text=True, startupinfo=startup, timeout=self.timeout
+        )
 
     @staticmethod
     def _ensure_windows() -> None:

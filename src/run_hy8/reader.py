@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from _collections_abc import Iterable
 from dataclasses import dataclass, fields
 from enum import Enum
@@ -42,7 +43,11 @@ def load_project_from_hy8(path: Path) -> Hy8Project:
         path: The path to the .hy8 file.
     """
     parser: _Hy8Parser = _Hy8Parser.from_path(path=path)
-    return parser.parse()
+    try:
+        return parser.parse()
+    except StopIteration as exc:
+        msg = f"Unexpected end of HY-8 project {path}."
+        raise ValueError(msg) from exc
 
 
 @dataclass
@@ -51,6 +56,28 @@ class _Hy8Card:
 
     key: str
     value: str
+
+    def integer(self) -> int:
+        """Parse a complete integer card, rejecting missing or trailing fields."""
+        try:
+            return int(self.value)
+        except ValueError as exc:
+            msg = f"Invalid integer for {self.key}: {self.value!r}."
+            raise ValueError(msg) from exc
+
+    def numbers(self, count: int) -> list[float]:
+        """Read finite numeric fields without silently shifting positions."""
+        fields = self.value.split()
+        msg = f"Expected {count} finite values for {self.key}, found {self.value!r}."
+        if len(fields) != count:
+            raise ValueError(msg)
+        try:
+            values = [float(field) for field in fields]
+        except ValueError as exc:
+            raise ValueError(msg) from exc
+        if not all(math.isfinite(v) for v in values):
+            raise ValueError(msg)
+        return values
 
 
 class _Hy8CardStream:
@@ -136,25 +163,29 @@ class _Hy8Parser:
     @classmethod
     def from_path(cls, path: Path) -> _Hy8Parser:
         """Create a parser instance from a file path."""
-        text: str = path.read_text(encoding="utf-8", errors="ignore")
+        text: str = path.read_text(encoding="utf-8-sig")
         return cls(text.splitlines(), source=path)
 
     def parse(self) -> Hy8Project:
         """Parse the entire file stream and return a complete Hy8Project."""
         project = Hy8Project()
         self._consume_header()
+        expected_crossings: int | None = None
         while True:
-            try:
-                card: _Hy8Card = self._stream.next_card()
-            except StopIteration:
-                break
+            card: _Hy8Card = self._stream.next_card()
             if card.key == "ENDPROJECTFILE":
                 break
+            if card.key == "NUMCROSSINGS":
+                expected_crossings = card.integer()
+                continue
             if card.key == "STARTCROSSING":
                 crossing: CulvertCrossing = self._parse_crossing(name=self._clean_string(raw=card.value))
                 project.crossings.append(crossing)
                 continue
             self._apply_project_card(project=project, card=card)
+        if expected_crossings is not None and expected_crossings != len(project.crossings):
+            msg = f"NUMCROSSINGS declared {expected_crossings}, found {len(project.crossings)}."
+            raise ValueError(msg)
         # All values in the .hy8 file are in English units. After parsing, we
         # declare the project as SI, since all internal values have been converted.
         project.units = UnitSystem.SI
@@ -184,7 +215,7 @@ class _Hy8Parser:
             # The UNITS flag is for display only; HY-8 calculations are English units.
             return
         if card.key == "EXITLOSSOPTION":
-            project.exit_loss_option = self._as_int(value=card.value, default=0)
+            project.exit_loss_option = card.integer()
         elif card.key == "PROJTITLE":
             project.title = self._clean_string(raw=card.value)
         elif card.key == "PROJDESIGNER":
@@ -195,12 +226,25 @@ class _Hy8Parser:
     def _parse_crossing(self, name: str) -> CulvertCrossing:
         """Parse a block of cards between STARTCROSSING and ENDCROSSING."""
         crossing = CulvertCrossing(name=name or "Crossing")
+        required = {"DISCHARGEMETHOD", "TAILWATERTYPE", "TWRATINGCURVE", "NUMRATINGCURVE", "CHANNELGEOMETRY"}
+        declared_counts: dict[str, int] = {}
         pending_flow_values: tuple[list[float], list[str]] = ([], [])
         while True:
             card: _Hy8Card = self._stream.next_card()
             key: str = card.key
             value: str = card.value
+            required.discard(key)
             if key == "ENDCROSSING":
+                if required:
+                    msg = f"Crossing '{name}' is missing required cards: {', '.join(sorted(required))}."
+                    raise ValueError(msg)
+                for label, actual in (
+                    ("NUMSTATIONS", len(crossing.roadway.stations)),
+                    ("NUMCULVERTS", len(crossing.culverts)),
+                ):
+                    if label in declared_counts and declared_counts[label] != actual:
+                        msg = f"Crossing '{name}' {label} declared {declared_counts[label]}, found {actual}."
+                        raise ValueError(msg)
                 # User-defined flow values are collected during parsing but are
                 # only finalized and applied to the model just before the crossing is returned.
                 self._finalize_flow(crossing=crossing, data=pending_flow_values)
@@ -208,15 +252,12 @@ class _Hy8Parser:
             if key == "STARTCROSSNOTES":
                 crossing.notes = self._clean_string(raw=value)
             elif key == "DISCHARGERANGE":
-                numbers: list[float] = self._floats(value=value, expected=3)
-                if numbers:
-                    crossing.flow.minimum = self._flow_from_source(numbers[0])
-                    if len(numbers) > 1:
-                        crossing.flow.design = self._flow_from_source(numbers[1])
-                    if len(numbers) > 2:
-                        crossing.flow.maximum = self._flow_from_source(numbers[2])
+                minimum, design, maximum = card.numbers(3)
+                crossing.flow.minimum = self._flow_from_source(minimum)
+                crossing.flow.design = self._flow_from_source(design)
+                crossing.flow.maximum = self._flow_from_source(maximum)
             elif key == "DISCHARGEMETHOD":
-                method_flag: int = self._as_int(value=value)
+                method_flag: int = card.integer()
                 if method_flag == 0:
                     crossing.flow.method = FlowMethod.MIN_DESIGN_MAX
                 elif method_flag == 1:
@@ -225,66 +266,73 @@ class _Hy8Parser:
                     msg = f"Crossing '{crossing.name}' uses unsupported flow method flag '{method_flag}'."
                     raise ValueError(msg)
             elif key == "DISCHARGEXYUSER":
-                pending_flow_values = self._read_flow_values(expected=self._as_int(value=value))
-            elif key == "DISCHARGEXYUSER_NAME":
-                continue
+                pending_flow_values = self._read_flow_values(expected=card.integer())
+            elif key == "DISCHARGEXYUSER_Y":
+                msg = f"Crossing '{name}' has more DISCHARGEXYUSER_Y records than declared."
+                raise ValueError(msg)
             elif key == "TAILWATERTYPE":
-                crossing.tailwater.tw_type = self._tailwater_type(value)
+                if card.integer() != TailwaterType.CONSTANT.value:
+                    msg = f"Unsupported HY-8 TAILWATERTYPE '{value}' for crossing '{name}'. Only constant (6) is supported."
+                    raise ValueError(msg)
+                crossing.tailwater.tw_type = TailwaterType.CONSTANT
             elif key == "NUMRATINGCURVE":
-                crossing.tailwater.rating_curve_entries = max(
-                    1, self._as_int(value, default=crossing.tailwater.rating_curve_entries)
-                )
+                count = card.integer()
+                if count < 1:
+                    msg = f"Expected positive NUMRATINGCURVE for crossing '{name}'."
+                    raise ValueError(msg)
+                crossing.tailwater.rating_curve_entries = count
             elif key == "CHANNELGEOMETRY":
-                numbers = self._floats(value=value, expected=5)
-                if numbers:
-                    tw: TailwaterDefinition = crossing.tailwater
-                    tw.bottom_width = self._length_from_source(numbers[0])
-                    if len(numbers) > 1:
-                        tw.sideslope = numbers[1]
-                    if len(numbers) > 2:
-                        tw.channel_slope = numbers[2]
-                    if len(numbers) > 3:
-                        tw.manning_n = numbers[3]
-                    if len(numbers) > 4:
-                        tw.invert_elevation = self._length_from_source(numbers[4])
+                tw: TailwaterDefinition = crossing.tailwater
+                width, tw.sideslope, tw.channel_slope, tw.manning_n, invert = card.numbers(5)
+                tw.bottom_width = self._length_from_source(width)
+                tw.invert_elevation = self._length_from_source(invert)
             elif key == "TWRATINGCURVE":
-                stages: list[float] = self._floats(value=value)
-                if stages:
-                    crossing.tailwater.constant_elevation = self._length_from_source(stages[0])
+                stage = card.numbers(4)[0]
+                for _ in range(crossing.tailwater.rating_curve_entries - 1):
+                    continuation = self._stream.next_card()
+                    row = _Hy8Card(key, f"{continuation.key} {continuation.value}")
+                    if row.numbers(4)[0] != stage:
+                        msg = f"Crossing '{name}' has varying TWRATINGCURVE elevations with constant tailwater."
+                        raise ValueError(msg)
+                crossing.tailwater.constant_elevation = self._length_from_source(stage)
             elif key == "RATINGCURVE":
                 self._stream.skip_until(target="END RATINGCURVE")
             elif key == "ROADWAYSHAPE":
-                crossing.roadway.shape = RoadwayShape(self._as_int(value=value, default=crossing.roadway.shape))
+                crossing.roadway.shape = RoadwayShape(card.integer())
             elif key == "ROADWIDTH":
-                width: float = self._as_float(value=value, default=crossing.roadway.width)
+                width = card.numbers(1)[0]
                 crossing.roadway.width = self._length_from_source(width)
             elif key == "SURFACE":
                 crossing.roadway.surface = self._roadway_surface(value=value)
             elif key == "WEIRCOEFF":
-                crossing.roadway.discharge_coefficient = weir_coefficient_to_si(float(value))
+                crossing.roadway.discharge_coefficient = weir_coefficient_to_si(card.numbers(1)[0])
             elif key in {"ROADWAYSECDATA", "ROADWAYPOINT"}:
-                station_elev: list[float] = self._floats(value=value, expected=2)
-                if len(station_elev) == 2:
-                    crossing.roadway.stations.append(self._length_from_source(station_elev[0]))
-                    crossing.roadway.elevations.append(self._length_from_source(station_elev[1]))
+                station, elevation = card.numbers(2)
+                crossing.roadway.stations.append(self._length_from_source(station))
+                crossing.roadway.elevations.append(self._length_from_source(elevation))
             elif key == "STARTCULVERT":
                 culvert: CulvertBarrel = self._parse_culvert(name=self._clean_string(raw=value))
                 crossing.culverts.append(culvert)
-            elif key == "NUMCULVERTS":
-                continue
+            elif key in {"NUMCULVERTS", "NUMSTATIONS"}:
+                declared_counts[key] = card.integer()
             elif key == "CROSSGUID":
                 crossing.uuid = self._clean_string(raw=value)
 
     def _parse_culvert(self, name: str) -> CulvertBarrel:
         """Parse a block of cards between STARTCULVERT and ENDCULVERT."""
         culvert = CulvertBarrel(name=name)
+        required = {"CULVERTSHAPE", "INLETTYPE", "BARRELDATA", "NUMBEROFBARRELS", "INVERTDATA"}
         material_code: int | None = None
         v8_inlet_index: int | None = None
         while True:
             card: _Hy8Card = self._stream.next_card()
             key: str = card.key
             value: str = card.value
+            required.discard(key)
             if key == "ENDCULVERT":
+                if required:
+                    msg = f"Culvert '{name}' is missing required cards: {', '.join(sorted(required))}."
+                    raise ValueError(msg)
                 if material_code is None:
                     msg = f"Culvert '{name}' is missing the HY-8 v8 CULVERTMATERIAL card."
                     raise ValueError(msg)
@@ -300,41 +348,37 @@ class _Hy8Parser:
                 )
                 return culvert
             if key == "CULVERTSHAPE":
-                culvert.shape = self._culvert_shape(value=value)
+                culvert.shape = self._culvert_shape(card.integer())
             elif key == "CULVERTMATERIAL":
-                material_code = self._as_int(value=value)
+                material_code = card.integer()
             elif key == "INLETTYPE":
-                culvert.inlet_type = self._inlet_type(value=value)
+                culvert.inlet_type = self._inlet_type(card.integer())
             elif key == "INLETEDGETYPE":
                 # Required by the v8 file grammar but obsolete for selecting
                 # current shape/material-specific inlet configurations.
                 # See docs/hy8_v8_inlet_configurations.md for probe evidence.
                 continue
             elif key == "INLETEDGETYPE71":
-                v8_inlet_index = self._as_int(value=value)
+                v8_inlet_index = card.integer()
             elif key == "IMPINLETEDGETYPE":
-                culvert.improved_inlet_edge_type = self._improved_inlet_edge_type(value=value)
+                culvert.improved_inlet_edge_type = self._improved_inlet_edge_type(card.integer())
             elif key == "BARRELDATA":
-                numbers = self._floats(value=value, expected=4)
-                if len(numbers) >= 4:
-                    culvert.span = self._length_from_source(numbers[0])
-                    culvert.rise = self._length_from_source(numbers[1])
-                    culvert.manning_n_top = numbers[2]
-                    culvert.manning_n_bottom = numbers[3]
+                span, rise, culvert.manning_n_top, culvert.manning_n_bottom = card.numbers(4)
+                culvert.span = self._length_from_source(span)
+                culvert.rise = self._length_from_source(rise)
             elif key == "NUMBEROFBARRELS":
-                culvert.number_of_barrels = self._as_int(value=value, default=culvert.number_of_barrels)
+                culvert.number_of_barrels = card.integer()
             elif key == "INVERTDATA":
-                numbers: list[float] = self._floats(value=value, expected=4)
-                if len(numbers) >= 4:
-                    culvert.inlet_invert_station = self._length_from_source(numbers[0])
-                    culvert.inlet_invert_elevation = self._length_from_source(numbers[1])
-                    culvert.outlet_invert_station = self._length_from_source(numbers[2])
-                    culvert.outlet_invert_elevation = self._length_from_source(numbers[3])
+                inlet_station, inlet_invert, outlet_station, outlet_invert = card.numbers(4)
+                culvert.inlet_invert_station = self._length_from_source(inlet_station)
+                culvert.inlet_invert_elevation = self._length_from_source(inlet_invert)
+                culvert.outlet_invert_station = self._length_from_source(outlet_station)
+                culvert.outlet_invert_elevation = self._length_from_source(outlet_invert)
             elif key == "ROADCULVSTATION":
-                station = self._as_float(value=value, default=culvert.roadway_station)
+                station = card.numbers(1)[0]
                 culvert.roadway_station = self._length_from_source(station)
             elif key == "BARRELSPACING":
-                spacing = self._as_float(value=value)
+                spacing = card.numbers(1)[0]
                 culvert.barrel_spacing = self._length_from_source(spacing)
             elif key == "STARTCULVNOTES":
                 culvert.notes = self._collect_notes(inline_value=value, end_marker="ENDCULVNOTES")
@@ -368,34 +412,25 @@ class _Hy8Parser:
 
     def _read_flow_values(self, expected: int) -> tuple[list[float], list[str]]:
         """Read a sequence of user-defined flow values and their optional labels."""
-        if expected <= 0:
-            return ([], [])
+        if expected < 0:
+            msg = "DISCHARGEXYUSER count cannot be negative."
+            raise ValueError(msg)
         values: list[float] = []
         labels: list[str] = []
-        saw_label: bool = False
-        expect_name: bool = False
-        while len(values) < expected or (expect_name and len(values) <= expected):
-            card: _Hy8Card = self._stream.next_card()
-            if card.key == "DISCHARGEXYUSER_Y":
-                try:
-                    values.append(self._flow_from_source(float(card.value.split()[0])))
-                except (IndexError, ValueError):
-                    values.append(0.0)
-                labels.append("")
-                expect_name = True
-            elif card.key == "DISCHARGEXYUSER_NAME":
-                label: str = self._clean_string(raw=card.value)
-                if labels:
-                    labels[-1] = label
-                saw_label = True
-                expect_name = False
+        for index in range(expected):
+            card = self._stream.next_card()
+            if card.key != "DISCHARGEXYUSER_Y":
+                msg = f"Expected DISCHARGEXYUSER_Y {index + 1} of {expected}, found {card.key}."
+                raise ValueError(msg)
+            values.append(self._flow_from_source(card.numbers(1)[0]))
+            label = self._stream.next_card()
+            if label.key == "DISCHARGEXYUSER_NAME":
+                labels.extend([""] * (index - len(labels)))
+                labels.append(self._clean_string(raw=label.value))
             else:
-                self._stream.push_back(card)
-                expect_name = False
-                if len(values) >= expected:
-                    break
-        if not saw_label:
-            labels = []
+                self._stream.push_back(label)
+        if labels:
+            labels.extend([""] * (expected - len(labels)))
         return values, labels
 
     def _length_from_source(self, value: float) -> float:
@@ -415,39 +450,6 @@ class _Hy8Parser:
         return text.strip()
 
     @staticmethod
-    def _floats(value: str, *, expected: int | None = None) -> list[float]:
-        numbers: list[float] = []
-        for token in value.split():
-            try:
-                numbers.append(float(token))
-            except ValueError:
-                continue
-            if expected is not None and len(numbers) >= expected:
-                break
-        return numbers
-
-    @staticmethod
-    def _as_int(value: str, *, default: int = 0) -> int:
-        try:
-            return int(value.split(maxsplit=1)[0])
-        except (IndexError, ValueError):
-            return default
-
-    @staticmethod
-    def _as_float(value: str, *, default: float = 0.0) -> float:
-        try:
-            return float(value.split(maxsplit=1)[0])
-        except (IndexError, ValueError):
-            return default
-
-    @staticmethod
-    def _tailwater_type(value: str) -> TailwaterType:
-        try:
-            return TailwaterType(value=_Hy8Parser._as_int(value=value))
-        except ValueError:
-            return TailwaterType.CONSTANT
-
-    @staticmethod
     def _roadway_surface(value: str) -> RoadwaySurface:
         try:
             return RoadwaySurface(value=int(value))
@@ -456,8 +458,7 @@ class _Hy8Parser:
             raise ValueError(msg) from exc
 
     @staticmethod
-    def _culvert_shape(value: str) -> CulvertShape:
-        index: int = _Hy8Parser._as_int(value=value)
+    def _culvert_shape(index: int) -> CulvertShape:
         try:
             return CulvertShape(value=index)
         except ValueError as exc:
@@ -465,8 +466,7 @@ class _Hy8Parser:
             raise ValueError(msg) from exc
 
     @staticmethod
-    def _inlet_type(value: str) -> InletType:
-        index: int = _Hy8Parser._as_int(value=value, default=InletType.NOT_SET.value)
+    def _inlet_type(index: int) -> InletType:
         try:
             return InletType(value=index)
         except ValueError as exc:
@@ -474,8 +474,7 @@ class _Hy8Parser:
             raise ValueError(msg) from exc
 
     @staticmethod
-    def _improved_inlet_edge_type(value: str) -> ImprovedInletEdgeType:
-        index: int = _Hy8Parser._as_int(value=value, default=ImprovedInletEdgeType.NONE.value)
+    def _improved_inlet_edge_type(index: int) -> ImprovedInletEdgeType:
         try:
             return ImprovedInletEdgeType(value=index)
         except ValueError as exc:

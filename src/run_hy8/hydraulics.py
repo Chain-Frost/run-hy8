@@ -348,14 +348,16 @@ def _write_and_run(
     roadway_overtopping: RoadwayOvertoppingPolicy = RoadwayOvertoppingPolicy.ERROR,
 ) -> Hy8Results:
     """Write the temporary project to disk, run HY-8, and parse the outputs."""
-    scenario_suffix: str = f"_{scenario}" if scenario else ""
-    hy8_file: Path = workspace / f"{crossing_name}{scenario_suffix}_run_{run_index:03d}.hy8"
+    # A crossing label is model data, never a path. Even a successful process
+    # exit cannot make an old report appear in this private directory.
+    run_dir = Path(tempfile.mkdtemp(dir=workspace, prefix=f"run_{run_index:03d}_"))
+    hy8_file = run_dir / ("inverse.hy8" if scenario == "q_from_hw" else "forward.hy8")
     logger.info(
         "Writing HY-8 project {file} (iteration {iteration})",
         file=hy8_file,
         iteration=run_index,
     )
-    Hy8FileWriter(project=project).write(output_path=hy8_file, overwrite=True)
+    Hy8FileWriter(project=project).write(output_path=hy8_file, overwrite=False)
     logger.info(
         "Running HY-8 for crossing {crossing} (iteration {iteration})",
         crossing=crossing_name,
@@ -372,25 +374,6 @@ def _write_and_run(
     results = Hy8Results(entry=series, profiles=profiles)
     check_roadway_overtopping(results, crossing_name, roadway_overtopping)
     return results
-
-
-def _select_row_by_flow(results: Hy8Results, flow: float) -> Hy8ResultRow:
-    """Return the HY-8 result row whose flow most closely matches `flow`."""
-    best: Hy8ResultRow | None = None
-    logger.debug(results)
-    best_delta: float = float("inf")
-    for row in results.rows:
-        if math.isnan(row.flow):
-            continue
-        delta: float = abs(row.flow - flow)
-        if delta < best_delta:
-            best_delta = delta
-            best = row
-    if best is None:
-        logger.error(f"{flow}, {results}")
-        msg = "HY-8 output did not include any valid flow rows."
-        raise ValueError(msg)
-    return best
 
 
 def _characteristic_diameter(crossing: CulvertCrossing) -> float:
@@ -482,7 +465,7 @@ def crossing_hw_from_q(
             roadway_overtopping=roadway_overtopping,
         )
         flow_si = cfs_to_cms(q) if scenario_project.units is UnitSystem.ENGLISH else q
-        row: Hy8ResultRow = _select_row_by_flow(results=results, flow=flow_si)
+        row: Hy8ResultRow = results.require_flow(flow_si)
         logger.debug(
             "HY-8 returned headwater {headwater:.4f} for crossing {name} at flow {flow:.4f}",
             headwater=row.headwater_elevation,
@@ -566,7 +549,6 @@ def crossing_q_from_hw(
             return False
 
         def run_flow_batch(flows: list[float], *, label: str) -> list[_FlowSample]:
-            nonlocal run_count
             flows = list(
                 dict.fromkeys(
                     flow for flow in flows if all(abs(flow - sample.flow) > 1e-8 for sample in search.samples)
@@ -575,6 +557,20 @@ def crossing_q_from_hw(
             flows = flows[: max(0, search.max_runs - len(search.samples))]
             if not flows:
                 return []
+            # Keep trials closer than one display increment in separate reports.
+            # Serializing them together could assign one rounded row to both.
+            samples: list[_FlowSample] = []
+            batch: list[float] = []
+            for flow in flows:
+                if batch and flow - batch[-1] <= 0.01:
+                    samples.extend(evaluate_batch(batch, label=label))
+                    batch = []
+                batch.append(flow)
+            samples.extend(evaluate_batch(batch, label=label))
+            return samples
+
+        def evaluate_batch(flows: list[float], *, label: str) -> list[_FlowSample]:
+            nonlocal run_count
             run_count += 1
             logger.debug(
                 "{label} batch [{flows}] for crossing {name} (iteration {iteration})",
@@ -597,9 +593,8 @@ def crossing_q_from_hw(
                 roadway_overtopping=roadway_overtopping,
             )
             samples: list[_FlowSample] = []
-            for flow_value in flows:
-                flow_si = cfs_to_cms(flow_value) if scenario_project.units is UnitSystem.ENGLISH else flow_value
-                row: Hy8ResultRow = _select_row_by_flow(results=results, flow=flow_si)
+            targets = [cfs_to_cms(q) for q in flows] if scenario_project.units is UnitSystem.ENGLISH else flows
+            for flow_value, row in zip(flows, results.require_flows(targets), strict=True):
                 sample: _FlowSample = search.record(flow=flow_value, row=row)
                 logger.debug(
                     "{label} result for crossing {name}: flow {flow:.4f} => headwater {headwater:.4f}",
@@ -757,11 +752,13 @@ def crossing_q_for_hwd(
 
 def _unique_crossing_key(name: str, counts: dict[str, int]) -> str:
     """Return a stable dictionary key when projects contain duplicate names."""
-    if name not in counts:
-        counts[name] = 1
+    # All original names are reserved, including literal duplicate suffixes.
+    counts[name] = counts.get(name, 0) + 1
+    if counts[name] == 1:
         return name
-    counts[name] += 1
-    return f"{name} (duplicate #{counts[name]})"
+    while (key := f"{name} (duplicate #{counts[name]})") in counts:
+        counts[name] += 1
+    return key
 
 
 def project_hw_from_q(
@@ -778,7 +775,7 @@ def project_hw_from_q(
     hy8_exec: Hy8Executable = _resolve_hy8_executable(hy8)
     base_workspace, should_cleanup = _prepare_workspace(workspace, keep_files=keep_files)
     results: OrderedDict[str, HydraulicsResult] = OrderedDict()
-    name_counts: dict[str, int] = {}
+    name_counts = dict.fromkeys((crossing.name for crossing in project.crossings), 0)
     try:
         for index, crossing in enumerate(project.crossings, start=1):
             crossing_workspace: Path = base_workspace / f"crossing_{index:03d}"
@@ -814,7 +811,7 @@ def project_q_from_hw(
     hy8_exec: Hy8Executable = _resolve_hy8_executable(hy8=hy8)
     base_workspace, should_cleanup = _prepare_workspace(base=workspace, keep_files=keep_files)
     results: OrderedDict[str, HydraulicsResult] = OrderedDict()
-    name_counts: dict[str, int] = {}
+    name_counts = dict.fromkeys((crossing.name for crossing in project.crossings), 0)
     try:
         for index, crossing in enumerate(project.crossings, start=1):
             crossing_workspace: Path = base_workspace / f"crossing_{index:03d}"
@@ -851,7 +848,7 @@ def project_q_for_hwd(
     hy8_exec: Hy8Executable = _resolve_hy8_executable(hy8=hy8)
     base_workspace, should_cleanup = _prepare_workspace(base=workspace, keep_files=keep_files)
     results: OrderedDict[str, HydraulicsResult] = OrderedDict()
-    name_counts: dict[str, int] = {}
+    name_counts = dict.fromkeys((crossing.name for crossing in project.crossings), 0)
     try:
         for index, crossing in enumerate(project.crossings, start=1):
             crossing_workspace: Path = base_workspace / f"crossing_{index:03d}"

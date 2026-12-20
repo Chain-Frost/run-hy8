@@ -8,11 +8,10 @@ import difflib
 import json
 import math
 import re
-import shutil
 import sys
+import tempfile
 from collections.abc import Iterable, Sequence
 from pathlib import Path
-from subprocess import CompletedProcess
 from typing import Any
 
 from run_hy8.models import FlowDefinition
@@ -37,8 +36,8 @@ from run_hy8 import (
     RoadwaySurface,
     UnitSystem,
 )
+from run_hy8.batch_compare import Scenario, build_crossing, load_scenarios
 from run_hy8.results import FlowProfile, Hy8Series, parse_rsql, parse_rst
-from scripts.batch_hy8_compare import Scenario, build_crossing, load_scenarios
 from tests.hy8runner.hy8_runner import Hy8Runner
 
 DEFAULT_SCENARIO_DATA: list[dict[str, float | int | str]] = [
@@ -131,7 +130,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Overwrite the output directory if it already exists.",
+        help="Use a fresh child directory when the output directory already exists.",
     )
     return parser.parse_args()
 
@@ -186,10 +185,10 @@ def main() -> None:
 def prepare_output_dir(path: Path, *, overwrite: bool) -> Path:
     if path.exists():
         if not overwrite:
-            msg = f"{path} already exists. Re-run with --force to overwrite."
+            msg = f"{path} already exists. Re-run with --force to use a fresh subdirectory."
             raise FileExistsError(msg)
-        shutil.rmtree(path)
-    path.mkdir(parents=True, exist_ok=True)
+        return Path(tempfile.mkdtemp(prefix="comparison-", dir=path))
+    path.mkdir(parents=True, exist_ok=False)
     return path
 
 
@@ -400,18 +399,13 @@ def diff_files(new_file: Path, legacy_file: Path) -> list[str]:
 
 def run_hy8_outputs(exe_path: Path, hy8_path: Path) -> tuple[dict[str, Hy8Series], dict[str, list]]:
     executor = Hy8Executable(exe_path)
-    result: CompletedProcess[str] = executor.open_run_save(hy8_file=hy8_path, check=False)
-    if result.returncode != 0:
-        print(f"HY-8 exited with {result.returncode} for {hy8_path}.")
-        if result.stdout:
-            print("stdout:")
-            print(result.stdout.strip())
-        if result.stderr:
-            print("stderr:")
-            print(result.stderr.strip())
+    executor.open_run_save(hy8_file=hy8_path)
     rst_path: Path = hy8_path.with_suffix(".rst")
     rsql_path: Path = hy8_path.with_suffix(".rsql")
-    rst_data: dict[str, Hy8Series] = parse_rst(rst_path) if rst_path.exists() else {}
+    rst_data: dict[str, Hy8Series] = parse_rst(rst_path)
+    if not rst_data:
+        msg = f"No crossing results in {rst_path}"
+        raise ValueError(msg)
     rsql_data: dict[str, list[FlowProfile]] = parse_rsql(rsql_path) if rsql_path.exists() else {}
     return rst_data, rsql_data
 

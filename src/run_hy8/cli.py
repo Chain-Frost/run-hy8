@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import tempfile
 from _collections_abc import Sequence
 from pathlib import Path
-from subprocess import CompletedProcess
+from subprocess import SubprocessError
 
 from .config import load_project_from_json
 from .executor import Hy8Executable
@@ -130,36 +131,65 @@ def _run_build(
     """Build a HY-8 file from JSON configuration and optionally run HY-8 afterwards."""
     try:
         project: Hy8Project = _load_project(config_path)
-        _validate_project(project)
-    except ValueError as exc:
+        writer = Hy8FileWriter(project)
+        if validate_only:
+            writer.validate()
+            print(f"{config_path} is valid.")
+            return
+        if exe_path is None:
+            hy8_path = writer.write(output_path=output, overwrite=overwrite)
+        else:
+            hy8_path = output.with_suffix(".hy8")
+            _run_checked(project, hy8_path, Hy8Executable(exe_path=exe_path), roadway_overtopping, overwrite=overwrite)
+    except (TypeError, ValueError) as exc:
         msg = f"Invalid configuration: {exc}"
         raise SystemExit(msg) from exc
-
-    if validate_only:
-        print(f"{config_path} is valid.")
-        return
-
-    writer: Hy8FileWriter = Hy8FileWriter(project=project)
-    hy8_path: Path = writer.write(output_path=output, overwrite=overwrite)
+    except (OSError, SubprocessError, RoadwayOvertoppingError) as exc:
+        raise SystemExit(str(exc)) from exc
     print(f"Wrote HY-8 file to {hy8_path}")
-    if exe_path is not None:
-        executor: Hy8Executable = Hy8Executable(exe_path=exe_path)
-        result: CompletedProcess[str] = executor.open_run_save(hy8_file=hy8_path)
-        if result.stdout.strip():
-            print(result.stdout.strip())
-        if result.stderr.strip():
-            print(result.stderr.strip())
-        summaries: dict[str, Hy8Series] = parse_rst(path=hy8_path.with_suffix(suffix=".rst"))
-        profiles: dict[str, list[FlowProfile]] = parse_rsql(hy8_path.with_suffix(suffix=".rsql"))
+
+
+def _publish_run(staged: Path, output: Path, *, overwrite: bool) -> None:
+    """Archive prior files only once the new results pass validation."""
+    files = [output.with_suffix(ext) for ext in (".hy8", ".rst", ".rsql")]
+    existing = [path for path in files if path.exists()]
+    if existing:
+        if not overwrite or not all(path.is_file() for path in existing):
+            msg = "Existing HY-8 outputs require a new path or --overwrite for regular files."
+            raise ValueError(msg)
+        backup = Path(tempfile.mkdtemp(dir=output.parent, prefix="previous-hy8-"))
+        print(f"Moving previous outputs to {backup}")
+        for path in existing:
+            path.rename(backup / path.name)
+    for path in files:
+        source = staged.with_suffix(path.suffix)
+        if source.is_file():
+            source.rename(path)
+
+
+def _run_checked(
+    project: Hy8Project, path: Path, executor: Hy8Executable, policy: RoadwayOvertoppingPolicy, *, overwrite: bool
+) -> None:
+    """Check isolated output before publishing the saved project and reports."""
+    if not overwrite and any(path.with_suffix(ext).exists() for ext in (".hy8", ".rst", ".rsql")):
+        msg = "HY-8 outputs already exist. Choose a new path or pass --overwrite."
+        raise FileExistsError(msg)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix="hy8-") as directory:
+        staged = Hy8FileWriter(project).write(Path(directory) / path.name, overwrite=False)
+        result = executor.open_run_save(hy8_file=staged)
+        for stream in (result.stdout, result.stderr):
+            if stream and stream.strip():
+                print(stream.strip())
+        summaries: dict[str, Hy8Series] = parse_rst(staged.with_suffix(".rst"))
+        profiles: dict[str, list[FlowProfile]] = parse_rsql(staged.with_suffix(".rsql"))
         for crossing in project.crossings:
             if crossing.name not in summaries:
-                msg: str = f"HY-8 results did not contain crossing '{crossing.name}'."
-                raise SystemExit(msg)
+                msg = f"HY-8 results did not contain crossing '{crossing.name}'."
+                raise ValueError(msg)
             results = Hy8Results(entry=summaries[crossing.name], profiles=profiles.get(crossing.name))
-            try:
-                check_roadway_overtopping(results, crossing_name=crossing.name, policy=roadway_overtopping)
-            except (RoadwayOvertoppingError, ValueError) as exc:
-                raise SystemExit(str(exc)) from exc
+            check_roadway_overtopping(results, crossing.name, policy)
+        _publish_run(staged, path, overwrite=overwrite)
 
 
 def _load_project(config_path: Path) -> Hy8Project:
@@ -169,10 +199,3 @@ def _load_project(config_path: Path) -> Hy8Project:
         return load_project_from_json(config_path)
     msg: str = f"Unsupported configuration extension '{config_path.suffix}'. Use .json."
     raise ValueError(msg)
-
-
-def _validate_project(project: Hy8Project) -> None:
-    """Raise a ValueError if the project contains validation errors."""
-    errors: list[str] = project.validate()
-    if errors:
-        raise ValueError("Validation failed:\n" + "\n".join(errors))

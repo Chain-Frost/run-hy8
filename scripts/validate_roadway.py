@@ -154,10 +154,7 @@ def execute_case(
     if parse_rst(roundtrip.with_suffix(".rst")) != {"Roadway": entry}:
         msg = "Reader/writer round-trip changed the executable report."
         raise ValueError(msg)
-    row = results.nearest(20)
-    if row is None:
-        msg = "Missing requested discharge result."
-        raise ValueError(msg)
+    row = results.require_flow(20)
     evidence: dict[str, object] = {
         "classification": "adapter input parity; no independent hydraulic comparison",
         "saved_inputs_verified": True,

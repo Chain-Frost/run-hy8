@@ -21,6 +21,7 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Operating System :: Microsoft :: Windows",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
@@ -28,6 +29,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+excel = ["openpyxl>=3.1.5"]
 dev = ["build", "pandas-stubs", "pyright", "ruff==0.16.6", "pytest", "pytest-cov", "mkdocs", "mkdocs-material", "mkdocstrings[python]"]
 
 [tool.setuptools.packages.find]
