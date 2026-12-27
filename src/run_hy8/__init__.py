@@ -48,6 +48,7 @@ from .type_helpers import (
     RoadwaySurface,
     TailwaterType,
 )
+from .unit_contracts import field_units
 from .writer import Hy8FileWriter
 
 __all__: list[str] = [
@@ -91,6 +92,7 @@ __all__: list[str] = [
     "UnitSystem",
     "check_roadway_overtopping",
     "culvert_dataframe",
+    "field_units",
     "find_concrete_ellipse_catalogue_size",
     "find_ellipse_catalogue_size",
     "find_steel_or_aluminum_ellipse_catalogue_size",

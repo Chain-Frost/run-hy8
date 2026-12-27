@@ -12,6 +12,7 @@ plugins:
 nav:
   - Home: index.md
   - API Reference: api.md
+  - Unit Contracts: unit_contracts.md
   - Headwater and Flow Helpers: headwater_helpers.md
   - HY-8 v8 Inlet Configurations: hy8_v8_inlet_configurations.md
   - Roadway Overtopping: roadway_overtopping.md

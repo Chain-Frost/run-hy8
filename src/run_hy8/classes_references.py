@@ -5,7 +5,11 @@ from enum import Enum
 
 
 class UnitSystem(Enum):
-    """Supported unit systems."""
+    """Model authoring units and the HY-8 display flag.
+
+    The v8 project file stores English lengths and flows in both modes.
+    The reader always returns a normalized SI model.
+    """
 
     ENGLISH = ("EN", 0)
     SI = ("SI", 1)

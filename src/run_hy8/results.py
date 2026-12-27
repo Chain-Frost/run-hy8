@@ -15,6 +15,12 @@ _HALF_FLOW_INCREMENT = 0.005
 
 ValueKey = Literal["flow", "headwater", "velocity"]
 SummaryKey = Literal["roadway", "iterations"]
+ReportUnit = Literal["m3/s", "m", "m/s"]
+_REPORT_UNITS: dict[ReportUnit, dict[str, float]] = {
+    "m3/s": {"cms": 1.0, "cfs": CFS_TO_CMS},
+    "m": {"m": 1.0, "ft": FT_TO_METRES},
+    "m/s": {"m/s": 1.0, "ft/s": FT_TO_METRES},
+}
 
 # Regex to find the start of a culvert summary table and capture the culvert name.
 RST_DIALOG_RE: re.Pattern[str] = re.compile(pattern=r"Dialog:\s+Culvert Summary Table - (?P<name>.+)")
@@ -112,16 +118,18 @@ def parse_rst(path: Path) -> dict[str, Hy8Series]:
             # If in a summary block, parse the roadway discharge and iteration counts.
             if summary_crossing and current_table == "crossing":
                 if line.startswith(RST_VALUE_LABELS["flow"]):
-                    data[summary_crossing]["flow"] = parse_series(line)
-                    data[summary_crossing]["flow_tolerance_si"] = _HALF_FLOW_INCREMENT * _report_unit_factor(line)
+                    data[summary_crossing]["flow"] = parse_series(line, expected_unit="m3/s")
+                    data[summary_crossing]["flow_tolerance_si"] = _HALF_FLOW_INCREMENT * _report_unit_factor(
+                        line, expected_unit="m3/s"
+                    )
                 elif line.startswith(RST_VALUE_LABELS["headwater"]):
-                    data[summary_crossing]["headwater"] = parse_series(line)
+                    data[summary_crossing]["headwater"] = parse_series(line, expected_unit="m")
                 for key, label in SUMMARY_LABELS.items():
                     if line.startswith(label):
                         if key == "iterations":
                             data[summary_crossing][key] = parse_text_series(line)
                         else:
-                            data[summary_crossing][key] = parse_series(line)
+                            data[summary_crossing][key] = parse_series(line, expected_unit="m3/s")
             # Check if we are in a "Culvert Summary Table" block.
             culvert_match: re.Match[str] | None = RST_DIALOG_RE.match(line)
             if culvert_match:
@@ -183,13 +191,13 @@ def _get_culvert_series(
 def _parse_culvert_summary_line(*, line: str, crossing: Hy8Series, culvert: Hy8CulvertSeries) -> None:
     """Collect legacy crossing fields and culvert-specific summary fields."""
     if line.startswith("Culvert Discharge"):
-        culvert["discharge"] = parse_series(line)
+        culvert["discharge"] = parse_series(line, expected_unit="m3/s")
     elif line.startswith("Inlet Control Depth"):
         _store_reported_series(culvert, "inlet_control_depth", line)
     elif line.startswith("Outlet Control Depth"):
         _store_reported_series(culvert, "outlet_control_depth", line)
     elif line.startswith(RST_VALUE_LABELS["velocity"]):
-        values: list[float] = parse_series(line)
+        values: list[float] = parse_series(line, expected_unit="m/s")
         culvert["outlet_velocity"] = values
         # Preserve the established flat field. For multi-culvert crossings this
         # continues to represent the final culvert in the report.
@@ -226,12 +234,15 @@ def _store_reported_series(
         culvert["free_length_qualifier"] = qualifiers
 
 
-def parse_series(line: str) -> list[float]:
+def parse_series(line: str, *, expected_unit: ReportUnit | None = None) -> list[float]:
     """Convert a comma-separated value line from an HY-8 report into a list of floats.
 
     It handles 'nan' strings and empty parts by converting them to `math.nan`.
-    The first part of the line (the label) is skipped.
+    With an expected unit, an explicit label must belong to that unit family.
+    Bare labels retain the legacy default factor of one. The generic helper
+    without an expected unit retains its historical behaviour.
     """
+    factor = _report_unit_factor(line, expected_unit=expected_unit)
     parts: list[str] = line.split(",")[1:]
     values: list[float] = []
     for part in parts:
@@ -240,15 +251,26 @@ def parse_series(line: str) -> list[float]:
             values.append(math.nan)
         else:
             try:
-                values.append(float(stripped_part) * _report_unit_factor(line))
+                values.append(float(stripped_part) * factor)
             except ValueError:
                 values.append(math.nan)
     return values
 
 
-def _report_unit_factor(line: str) -> float:
-    """Normalize English report labels to the public SI contract."""
+def _report_unit_factor(line: str, *, expected_unit: ReportUnit | None = None) -> float:
+    """Normalize English report labels; reject contradictions for known fields."""
     label = line.split(",", 1)[0].lower().replace(" ", "")
+    if expected_unit is not None:
+        declaration = re.search(r"\(([^()]*)\)$", label)
+        if declaration is not None:
+            token = declaration.group(1)
+            if token in _REPORT_UNITS[expected_unit]:
+                return _REPORT_UNITS[expected_unit][token]
+        elif "(" not in label and ")" not in label:
+            # Unlabelled legacy fields are not evidence of units.
+            return 1.0
+        msg = f"Unsupported or incompatible HY-8 report unit for {expected_unit}: {line.split(',', 1)[0]!r}"
+        raise ValueError(msg)
     if "(cfs)" in label:
         return CFS_TO_CMS
     if "(ft)" in label or "(ft/s)" in label:
@@ -257,7 +279,8 @@ def _report_unit_factor(line: str) -> float:
 
 
 def _parse_reported_series(line: str) -> tuple[list[float], list[str]]:
-    """Parse numeric values and retain HY-8's trailing asterisk qualifiers."""
+    """Parse reported lengths and retain HY-8's trailing asterisk qualifiers."""
+    factor = _report_unit_factor(line, expected_unit="m")
     parts: list[str] = line.split(",")[1:]
     values: list[float] = []
     qualifiers: list[str] = []
@@ -268,7 +291,7 @@ def _parse_reported_series(line: str) -> tuple[list[float], list[str]]:
             values.append(math.nan)
             qualifiers.append("")
             continue
-        values.append(float(match.group("value")) * _report_unit_factor(line))
+        values.append(float(match.group("value")) * factor)
         qualifiers.append(match.group("qualifier") or "")
     return values, qualifiers
 

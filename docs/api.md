@@ -54,3 +54,7 @@ the `run_hy8` package.
 ## Unit conversions
 
 ::: run_hy8.units
+
+## Field unit metadata
+
+::: run_hy8.unit_contracts
