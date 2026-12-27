@@ -34,7 +34,17 @@ from .models import (
 )
 from .overtopping import RoadwayOvertoppingError, RoadwayOvertoppingWarning, check_roadway_overtopping
 from .reader import culvert_dataframe, load_project_from_hy8
-from .results import Hy8CulvertResult, Hy8ResultRow, Hy8Results, parse_rsql, parse_rst
+from .results import (
+    Hy8CulvertResult,
+    Hy8ResultRow,
+    Hy8Results,
+    ParsedReport,
+    ReportUnitEvidence,
+    parse_rsql,
+    parse_rsql_with_units,
+    parse_rst,
+    parse_rst_with_units,
+)
 from .type_helpers import (
     CulvertMaterial,
     CulvertShape,
@@ -80,6 +90,8 @@ __all__: list[str] = [
     "InletEdgeType71",
     "InletType",
     "LegacyInletConfigurationWarning",
+    "ParsedReport",
+    "ReportUnitEvidence",
     "RoadwayOvertoppingError",
     "RoadwayOvertoppingPolicy",
     "RoadwayOvertoppingWarning",
@@ -99,7 +111,9 @@ __all__: list[str] = [
     "load_project_from_hy8",
     "load_project_from_json",
     "parse_rsql",
+    "parse_rsql_with_units",
     "parse_rst",
+    "parse_rst_with_units",
     "project_from_mapping",
     "read_hy8_path_file",
     "resolve_hy8_path",
