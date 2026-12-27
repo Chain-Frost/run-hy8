@@ -46,7 +46,11 @@ def load_project_from_json(path: Path) -> Hy8Project:
 
 
 def project_from_mapping(config: JSONMapping) -> Hy8Project:
-    """Build a Hy8Project from the parsed configuration mapping."""
+    """Build a Hy8Project from the parsed configuration mapping.
+
+    The project units setting selects the numeric input units, not just the
+    display flag. The roadway discharge coefficient is always SI.
+    """
     # Ensure the top-level 'project' key points to a dictionary.
     project_section_raw: Any = config.get("project", {})
     if not isinstance(project_section_raw, Mapping):

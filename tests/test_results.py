@@ -234,3 +234,33 @@ def test_inverse_separates_trials_with_same_rounded_discharge(monkeypatch: pytes
     result = crossing.q_from_hw(100, hy8=_ReplayExecutable(), workspace=tmp_path)
     assert result.computed_headwater == 100.0
     assert batches == [[0.999], [1.0], [1.001]]
+
+
+@pytest.mark.parametrize(
+    ("original", "incompatible"),
+    [
+        ("Total Discharge (cms), 8.00, 30.00", "Total Discharge (ft), nan, nan"),
+        ("Roadway Discharge (cms), 0.00, 0.00", "Roadway Discharge (L/s), 0.00, 0.00"),
+        ("Headwater Elevation (m), 1.12, 5.14", "Headwater Elevation (cfs), 1.12, 5.14"),
+        ("Culvert Discharge (cms), 7.98, 28.85", "Culvert Discharge (m/s), 7.98, 28.85"),
+        ("Inlet Control Depth(m), 0.92, 4.94", "Inlet Control Depth(ft/s), 0.92, 4.94"),
+        ("Outlet Velocity (m/s), 2.75, 5.67", "Outlet Velocity (m), 2.75, 5.67"),
+        ("Length Full (m), 0.00, 25.00", "Length Full (mm), 0.00, 25.00"),
+    ],
+)
+def test_rst_rejects_incompatible_or_unsupported_explicit_units(
+    tmp_path: Path, original: str, incompatible: str
+) -> None:
+    report = tmp_path / "incompatible.rst"
+    changed = MULTI_CULVERT_RST.replace(original, incompatible)
+    assert changed != MULTI_CULVERT_RST
+    report.write_text(changed, encoding="utf-8")
+    with pytest.raises(ValueError, match="Unsupported or incompatible HY-8 report unit"):
+        parse_rst(report)
+
+
+def test_rst_bare_legacy_depth_label_retains_compatibility(tmp_path: Path) -> None:
+    report = tmp_path / "unlabelled.rst"
+    report.write_text(MULTI_CULVERT_RST.replace("Inlet Control Depth(m)", "Inlet Control Depth"), encoding="utf-8")
+    row = Hy8Results(parse_rst(report)["Two culverts"]).rows[0]
+    assert row.culverts[0].inlet_control_depth == pytest.approx(0.92)

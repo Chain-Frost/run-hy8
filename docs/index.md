@@ -10,6 +10,7 @@ For installation, usage examples, release information, and limitations, see the
 ## Using the library
 
 - [API reference](api.md) — models, execution, hydraulic helpers, result parsers, and elliptical catalogues
+- [Unit contracts](unit_contracts.md) — authoring, storage, results, and machine-readable field metadata
 - [Headwater and flow helpers](headwater_helpers.md) — forward and inverse hydraulic calculations
 - [Roadway overtopping](roadway_overtopping.md) — road geometry, overtopping policy, and validation limits
 - [HY-8 v8 inlet configurations](hy8_v8_inlet_configurations.md) — shape/material-specific inlet definitions
