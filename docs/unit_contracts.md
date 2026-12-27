@@ -13,13 +13,45 @@ contracts**, not interchangeable display settings:
 | Parsed and computed hydraulic results | m | m3/s |
 
 Changing an authored project's `units` **without converting its geometry and
-flows** changes the physical inputs written by the adapter. The authoring
-setting currently also selects the file's `UNITS` display flag. In the
-already-written HY-8 file, that flag selects display units, not storage units.
-The reader normalizes both display variants to an SI project; it does not
-retain the original display flag as a model input declaration. Independent
-SI authoring and display selection would require an explicit new API, not
-a reinterpretation of existing English projects.
+flows** changes the physical inputs written by the adapter. By default the
+authoring setting also selects the file's `UNITS` display flag. To select the
+HY-8 display units independently, set the optional keyword-only project field
+`display_units` (a `UnitSystem`, or `None` to retain the legacy default).
+`project.effective_display_units` gives the resulting display selection.
+Changing only `display_units` changes the `UNITS` card, not the physical
+input cards, catalogue lookup, Manning values, or `WEIRCOEFF` conversion.
+
+For example, author a project in SI but have HY-8 display English units:
+
+```python
+from run_hy8 import Hy8Project, UnitSystem
+
+project = Hy8Project(units=UnitSystem.SI, display_units=UnitSystem.ENGLISH)
+assert project.units is UnitSystem.SI
+assert project.effective_display_units is UnitSystem.ENGLISH
+```
+
+In the JSON configuration set `"units": "SI", "display_units": "EN"` in the
+`project` section. The display override accepts `"SI"`, `"EN"` or `"ENGLISH"`
+(case-insensitive), or `null` to omit it. `to_dict` omits the key when unset
+so old dictionary shapes and configurations retain their behaviour.
+
+`load_project_from_hy8(path)` retains its legacy behaviour: the authored model
+is always SI and the display override is unset. To retain a source file's
+display setting separately, call
+`load_project_from_hy8(path, preserve_display_units=True)`. Missing flags
+leave the override unset; invalid or duplicate flags are rejected by this
+opt-in reader. For either mode all physical values are normalized to SI.
+
+High-level hydraulic execution carries the project's display selection into
+its cloned scenario and uses the authoring system for requested values. Its
+computed results are still SI. Native HY-8 report display precision may differ
+between SI and English; flow matching uses the report's own half-increment
+precision normalized to SI. Offline parity checks do not assert identical
+native printed or rounded reports between display systems. The lower-level
+`build_flow_tw_table` and `build_hw_tw_table` executor methods retain their own
+explicit command `unit_system` arguments for numerical operations; those
+settings are not inferred from project display units.
 
 ## Field metadata
 
@@ -87,10 +119,11 @@ factor-of-one behaviour and must be treated as unknown actual source units,
 not evidence that the source used SI. Unrecognized report fields continue
 to be ignored.
 
-The RST file itself retains the original labels; the returned series contain
-the normalized values, not a map of observed declarations. Retain the raw
-file for source audit. The reported half-increment flow matching tolerance
-is normalized to SI. The RSQL adapter uses the established v8 English
+The RST file itself retains the original labels; the legacy returned series
+contain normalized values, not a map of observed declarations. To collect
+source-level unit evidence, use `parse_rst_with_units` or `parse_rsql_with_units`
+(see the [results API](api.md#results)); retain the raw file for source audit.
+The reported half-increment flow matching tolerance is normalized to SI. The RSQL adapter uses the established v8 English
 `FlowProfileFlow` storage contract independent of RST display units;
 `headwater_to_depth_ratio` is dimensionless. Original strings stay in
 `FlowProfile.raw_fields` and in merged `profile_fields` where a profile
@@ -106,12 +139,10 @@ does not infer units from values or support per-column unit declarations.
 
 ## Boundaries of this increment
 
-This metadata describes expected contracts, not actual declaration evidence
-or conversion of arbitrary user-provided units. Automatic input conversion
-from arbitrary quantities, independent display selection for an SI model,
-and machine-readable capture of original RST declarations (including
-unknowns) remain potential additive API increments tracked by
-[issue #27](https://github.com/Chain-Frost/run-hy8/issues/27). No generic
-units dependency or solver/file conversion constants have been changed.
+`field_units` describes expected contracts; observed result declarations
+are available through the source-evidence API, not from that schema.
+Automatic input conversion from arbitrary quantities remains a potential
+additive API increment tracked by [issue #27](https://github.com/Chain-Frost/run-hy8/issues/27).
+No generic units dependency or solver/file conversion constants have been changed.
 The legacy comparison script and Windows executable qualification remain
 separate work.

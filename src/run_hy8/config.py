@@ -48,8 +48,9 @@ def load_project_from_json(path: Path) -> Hy8Project:
 def project_from_mapping(config: JSONMapping) -> Hy8Project:
     """Build a Hy8Project from the parsed configuration mapping.
 
-    The project units setting selects the numeric input units, not just the
-    display flag. The roadway discharge coefficient is always SI.
+    The project units setting selects the numeric input units. The optional
+    display_units setting overrides only the display flag. The roadway
+    discharge coefficient is always SI.
     """
     # Ensure the top-level 'project' key points to a dictionary.
     project_section_raw: Any = config.get("project", {})
@@ -64,7 +65,9 @@ def project_from_mapping(config: JSONMapping) -> Hy8Project:
     project.title = str(project_section.get("title", ""))
     project.designer = str(project_section.get("designer", ""))
     project.notes = str(project_section.get("notes", ""))
-    project.units = _parse_unit_system(project_section.get("units", UnitSystem.SI.cli_flag))
+    project.units = UnitSystem.from_label(project_section.get("units", UnitSystem.SI.cli_flag))
+    display_units: object = project_section.get("display_units")
+    project.display_units = None if display_units is None else UnitSystem.from_label(display_units)
     project.exit_loss_option = int(project_section.get("exit_loss_option", 0))
 
     # Ensure the 'crossings' key points to a list.
@@ -305,28 +308,6 @@ def _parse_culvert(entry: JSONMapping, *, crossing_name: str) -> CulvertBarrel:
         culvert.barrel_spacing = float(spacing_value)
     culvert.notes = str(entry.get("notes", culvert.notes))
     return culvert
-
-
-def _parse_unit_system(value: Any) -> UnitSystem:
-    """Coerce a configuration string into the corresponding UnitSystem enum member.
-
-    This function is flexible and accepts the enum name (e.g., "SI") or the
-    CLI flag (e.g., "EN"), ignoring case and whitespace.
-
-    Args:
-        value: The raw value from the configuration.
-
-    Returns:
-        The matching UnitSystem enum member.
-    """
-    if isinstance(value, UnitSystem):
-        return value
-    normalized: str = str(value).strip().upper()
-    for unit in UnitSystem:
-        if unit.cli_flag.upper() == normalized or unit.name == normalized:
-            return unit
-    msg = f"Unsupported unit system '{value}'"
-    raise ValueError(msg)
 
 
 def _parse_surface(value: Any) -> RoadwaySurface:

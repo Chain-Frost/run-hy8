@@ -25,7 +25,12 @@ if TYPE_CHECKING:
 
 @dataclass(slots=True)
 class Hy8Project(Validatable):
-    """A full HY-8 project containing one or more crossings."""
+    """A full HY-8 project containing one or more crossings.
+
+    ``units`` specifies the authored lengths and discharges. The optional
+    ``display_units`` overrides only the HY-8 project display flag; omitting it
+    preserves the historical behaviour of displaying the authored units.
+    """
 
     title: str = ""
     designer: str = ""
@@ -33,6 +38,12 @@ class Hy8Project(Validatable):
     units: UnitSystem = UnitSystem.SI
     exit_loss_option: int = 0
     crossings: list[CulvertCrossing] = field(default_factory=crossing_list)
+    display_units: UnitSystem | None = field(default=None, kw_only=True)
+
+    @property
+    def effective_display_units(self) -> UnitSystem:
+        """Return the display selection, falling back to the authored units."""
+        return self.units if self.display_units is None else self.display_units
 
     @staticmethod
     def project_timestamp_hours() -> float:
@@ -52,6 +63,10 @@ class Hy8Project(Validatable):
     def validate(self, prefix: str = "") -> list[str]:
         """Return a list of validation errors, or an empty list if the model is valid."""
         errors: list[str] = []
+        if not isinstance(self.units, UnitSystem):  # pyright: ignore[reportUnnecessaryIsInstance]
+            errors.append(f"{prefix}units must be a UnitSystem.")
+        if self.display_units is not None and not isinstance(self.display_units, UnitSystem):  # pyright: ignore[reportUnnecessaryIsInstance]
+            errors.append(f"{prefix}display_units must be a UnitSystem or None.")
         if not self.crossings:
             errors.append(f"{prefix}At least one crossing is required.")
         for index, crossing in enumerate(self.crossings, start=1):
@@ -175,7 +190,7 @@ class Hy8Project(Validatable):
 
     def to_dict(self) -> dict[str, Any]:
         """Return a dictionary representation of the project."""
-        return {
+        data: dict[str, Any] = {
             "title": self.title,
             "designer": self.designer,
             "notes": self.notes,
@@ -183,16 +198,21 @@ class Hy8Project(Validatable):
             "exit_loss_option": self.exit_loss_option,
             "crossings": [crossing.to_dict() for crossing in self.crossings],
         }
+        if self.display_units is not None:
+            data["display_units"] = self.display_units.name
+        return data
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> Hy8Project:
         """Create a Hy8Project from a dictionary."""
+        display_units: object = data.get("display_units")
         return cls(
             title=data.get("title", ""),
             designer=data.get("designer", ""),
             notes=data.get("notes", ""),
             units=coerce_enum(UnitSystem, data.get("units"), default=UnitSystem.SI),
             exit_loss_option=int(data.get("exit_loss_option", 0)),
+            display_units=None if display_units is None else UnitSystem.from_label(display_units),
             crossings=[
                 CulvertCrossing.from_dict(cast(Mapping[str, Any], raw))
                 for raw in normalize_sequence(data.get("crossings"))

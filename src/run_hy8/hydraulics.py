@@ -324,6 +324,7 @@ def _clone_project_with_crossing(
             notes=project.notes,
             units=project.units,
             exit_loss_option=project.exit_loss_option,
+            display_units=project.display_units,
         )
     else:
         snapshot = Hy8Project(

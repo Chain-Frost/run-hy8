@@ -125,7 +125,7 @@ class Hy8FileWriter:
         version_value: float = self.version
         version_text: str = str(int(version_value)) if float(version_value).is_integer() else str(version_value)
         handle.write(f"HY8PROJECTFILE{version_text}\n")
-        self._write_card(handle, "UNITS", self.project.units.project_flag)
+        self._write_card(handle, "UNITS", self.project.effective_display_units.project_flag)
         self._write_card(handle, "EXITLOSSOPTION", self.project.exit_loss_option)
         self._write_card(handle, "PROJTITLE", self.project.title)
         self._write_card(handle, "PROJDESIGNER", self.project.designer)
