@@ -6,7 +6,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Generic, Literal, TypedDict, TypeVar
 
 from .units import CFS_TO_CMS, FT_TO_METRES
 
@@ -16,10 +16,10 @@ _HALF_FLOW_INCREMENT = 0.005
 ValueKey = Literal["flow", "headwater", "velocity"]
 SummaryKey = Literal["roadway", "iterations"]
 ReportUnit = Literal["m3/s", "m", "m/s"]
-_REPORT_UNITS: dict[ReportUnit, dict[str, float]] = {
-    "m3/s": {"cms": 1.0, "cfs": CFS_TO_CMS},
-    "m": {"m": 1.0, "ft": FT_TO_METRES},
-    "m/s": {"m/s": 1.0, "ft/s": FT_TO_METRES},
+_REPORT_UNITS: dict[ReportUnit, dict[str, tuple[str, float]]] = {
+    "m3/s": {"cms": ("m3/s", 1.0), "cfs": ("ft3/s", CFS_TO_CMS)},
+    "m": {"m": ("m", 1.0), "ft": ("ft", FT_TO_METRES)},
+    "m/s": {"m/s": ("m/s", 1.0), "ft/s": ("ft/s", FT_TO_METRES)},
 }
 
 # Regex to find the start of a culvert summary table and capture the culvert name.
@@ -82,6 +82,80 @@ class Hy8Series(TypedDict, total=False):
     culverts: list[Hy8CulvertSeries]
 
 
+@dataclass(frozen=True, slots=True)
+class ReportUnitEvidence:
+    """Unit evidence for a retained numeric report field, not for each value.
+
+    ``source_label`` is the original report label/key, and ``declared_unit``
+    retains its exact unit text when supplied. ``source_unit`` is canonical
+    spelling, or None for an unlabelled legacy field. For RSQL it describes the
+    supported HY-8 v8 storage contract, not an observed declaration. The
+    ``effective_unit`` is the parser's output contract, not proof that an
+    unlabelled source used that unit. ``factor`` is the applied conversion.
+    """
+
+    crossing: str
+    table: Literal["crossing", "culvert", "profile", "flow_profile"]
+    culvert_index: int | None
+    field: str
+    source_label: str
+    declared_unit: str | None
+    source_unit: str | None
+    effective_unit: str
+    basis: Literal["declared", "legacy_unlabelled", "format_contract"]
+    factor: float
+
+
+_ReportData = TypeVar("_ReportData")
+
+
+@dataclass(frozen=True, slots=True)
+class ParsedReport(Generic[_ReportData]):
+    """Parsed report with source-level unit evidence stored separately from data.
+
+    ``format_contract`` identifies the supported file format, not an observed
+    executable version in the source.
+    """
+
+    source_path: Path
+    source_format: Literal["rst", "rsql"]
+    data: _ReportData
+    unit_evidence: tuple[ReportUnitEvidence, ...]
+    format_contract: Literal["HY-8 v8"] = "HY-8 v8"
+
+
+_EvidenceKey = tuple[str, str, int | None, str]
+_Evidence = dict[_EvidenceKey, ReportUnitEvidence]
+
+
+@dataclass(frozen=True, slots=True)
+class _RstContext:
+    crossing: str
+    table: Literal["crossing", "culvert", "profile"]
+    culvert_index: int | None
+    evidence: _Evidence | None
+
+    def factor(self, line: str, field_name: str, expected_unit: ReportUnit) -> float:
+        raw_unit, source_unit, factor = _report_unit_declaration(line, expected_unit)
+        if self.evidence is not None:
+            # Match the parser's existing last-occurrence-wins behaviour for
+            # repeated fields in the same table/context.
+            key = (self.crossing, self.table, self.culvert_index, field_name)
+            self.evidence[key] = ReportUnitEvidence(
+                crossing=self.crossing,
+                table=self.table,
+                culvert_index=self.culvert_index,
+                field=field_name,
+                source_label=line.split(",", 1)[0],
+                declared_unit=raw_unit,
+                source_unit=source_unit,
+                effective_unit=expected_unit,
+                basis="declared" if raw_unit is not None else "legacy_unlabelled",
+                factor=factor,
+            )
+        return factor
+
+
 def parse_rst(path: Path) -> dict[str, Hy8Series]:
     """Parse a .rst report file into a dictionary of data series keyed by crossing name.
 
@@ -89,11 +163,28 @@ def parse_rst(path: Path) -> dict[str, Hy8Series]:
     through the file, identifies the current crossing, and extracts the comma-separated
     data for flow, headwater, velocity, etc.
     """
+    return _parse_rst(path)
+
+
+def parse_rst_with_units(path: Path) -> ParsedReport[dict[str, Hy8Series]]:
+    """Parse RST data and retain actual unit declarations by crossing/table/field.
+
+    Recognized bare legacy fields remain source-unit unknown. Derived fields
+    such as the crossing velocity alias and flow matching tolerance inherit
+    the evidence of their source field rather than duplicating it.
+    """
+    evidence: _Evidence = {}
+    data = _parse_rst(path, evidence=evidence)
+    return ParsedReport(path, "rst", data, tuple(evidence.values()))
+
+
+def _parse_rst(path: Path, *, evidence: _Evidence | None = None) -> dict[str, Hy8Series]:
     data: dict[str, Hy8Series] = {}
     summary_crossing: str | None = None
     current_culvert_index: int | None = None
     current_culvert: Hy8CulvertSeries | None = None
     current_table: Literal["crossing", "culvert", "profile"] | None = None
+    context: _RstContext | None = None
     with path.open("r", encoding="utf-8", errors="ignore") as handle:
         for raw_line in handle:
             line: str = raw_line.strip()
@@ -110,26 +201,28 @@ def parse_rst(path: Path) -> dict[str, Hy8Series]:
                 summary_crossing = crossing_name
                 current_culvert = None
                 current_table = "crossing"
+                context = _RstContext(crossing_name, "crossing", None, evidence)
                 if crossing_name in data:
                     msg = f"Duplicate HY-8 crossing summary for {crossing_name!r} in {path}."
                     raise ValueError(msg)
                 data[crossing_name] = Hy8Series(culverts=[])
                 continue
             # If in a summary block, parse the roadway discharge and iteration counts.
-            if summary_crossing and current_table == "crossing":
+            if summary_crossing and current_table == "crossing" and context is not None:
                 if line.startswith(RST_VALUE_LABELS["flow"]):
-                    data[summary_crossing]["flow"] = parse_series(line, expected_unit="m3/s")
-                    data[summary_crossing]["flow_tolerance_si"] = _HALF_FLOW_INCREMENT * _report_unit_factor(
-                        line, expected_unit="m3/s"
-                    )
+                    factor = context.factor(line, "flow", "m3/s")
+                    data[summary_crossing]["flow"] = _parse_series_values(line, factor)
+                    data[summary_crossing]["flow_tolerance_si"] = _HALF_FLOW_INCREMENT * factor
                 elif line.startswith(RST_VALUE_LABELS["headwater"]):
-                    data[summary_crossing]["headwater"] = parse_series(line, expected_unit="m")
+                    factor = context.factor(line, "headwater", "m")
+                    data[summary_crossing]["headwater"] = _parse_series_values(line, factor)
                 for key, label in SUMMARY_LABELS.items():
                     if line.startswith(label):
                         if key == "iterations":
                             data[summary_crossing][key] = parse_text_series(line)
                         else:
-                            data[summary_crossing][key] = parse_series(line, expected_unit="m3/s")
+                            factor = context.factor(line, key, "m3/s")
+                            data[summary_crossing][key] = _parse_series_values(line, factor)
             # Check if we are in a "Culvert Summary Table" block.
             culvert_match: re.Match[str] | None = RST_DIALOG_RE.match(line)
             if culvert_match:
@@ -139,6 +232,11 @@ def parse_rst(path: Path) -> dict[str, Hy8Series]:
                     crossing_name=summary_crossing,
                     culvert_index=current_culvert_index,
                     culvert_name=culvert_match.group("name").strip(),
+                )
+                context = (
+                    _RstContext(summary_crossing, "culvert", current_culvert.get("index"), evidence)
+                    if summary_crossing is not None and current_culvert is not None
+                    else None
                 )
                 continue
             profile_match: re.Match[str] | None = RST_PROFILE_RE.match(line)
@@ -150,21 +248,28 @@ def parse_rst(path: Path) -> dict[str, Hy8Series]:
                     culvert_index=current_culvert_index,
                     culvert_name=profile_match.group("name").strip(),
                 )
+                context = (
+                    _RstContext(summary_crossing, "profile", current_culvert.get("index"), evidence)
+                    if summary_crossing is not None and current_culvert is not None
+                    else None
+                )
                 continue
             if line.startswith("Dialog:"):
                 current_culvert = None
                 current_table = None
+                context = None
                 continue
-            if current_culvert is None or summary_crossing is None:
+            if current_culvert is None or summary_crossing is None or context is None:
                 continue
             if current_table == "culvert":
                 _parse_culvert_summary_line(
                     line=line,
                     crossing=data[summary_crossing],
                     culvert=current_culvert,
+                    context=context,
                 )
             elif current_table == "profile":
-                _parse_culvert_profile_line(line=line, culvert=current_culvert)
+                _parse_culvert_profile_line(line=line, culvert=current_culvert, context=context)
     return data
 
 
@@ -188,16 +293,18 @@ def _get_culvert_series(
     return culvert
 
 
-def _parse_culvert_summary_line(*, line: str, crossing: Hy8Series, culvert: Hy8CulvertSeries) -> None:
+def _parse_culvert_summary_line(
+    *, line: str, crossing: Hy8Series, culvert: Hy8CulvertSeries, context: _RstContext
+) -> None:
     """Collect legacy crossing fields and culvert-specific summary fields."""
     if line.startswith("Culvert Discharge"):
-        culvert["discharge"] = parse_series(line, expected_unit="m3/s")
+        culvert["discharge"] = _parse_series_values(line, context.factor(line, "discharge", "m3/s"))
     elif line.startswith("Inlet Control Depth"):
-        _store_reported_series(culvert, "inlet_control_depth", line)
+        _store_reported_series(culvert, "inlet_control_depth", line, context)
     elif line.startswith("Outlet Control Depth"):
-        _store_reported_series(culvert, "outlet_control_depth", line)
+        _store_reported_series(culvert, "outlet_control_depth", line, context)
     elif line.startswith(RST_VALUE_LABELS["velocity"]):
-        values: list[float] = parse_series(line, expected_unit="m/s")
+        values: list[float] = _parse_series_values(line, context.factor(line, "outlet_velocity", "m/s"))
         culvert["outlet_velocity"] = values
         # Preserve the established flat field. For multi-culvert crossings this
         # continues to represent the final culvert in the report.
@@ -208,21 +315,22 @@ def _parse_culvert_summary_line(*, line: str, crossing: Hy8Series, culvert: Hy8C
         crossing["flow_type"] = values_text
 
 
-def _parse_culvert_profile_line(*, line: str, culvert: Hy8CulvertSeries) -> None:
+def _parse_culvert_profile_line(*, line: str, culvert: Hy8CulvertSeries, context: _RstContext) -> None:
     """Collect full and free barrel lengths from a water-surface profile table."""
     if line.startswith("Length Full"):
-        _store_reported_series(culvert, "full_length", line)
+        _store_reported_series(culvert, "full_length", line, context)
     elif line.startswith("Length Free"):
-        _store_reported_series(culvert, "free_length", line)
+        _store_reported_series(culvert, "free_length", line, context)
 
 
 def _store_reported_series(
     culvert: Hy8CulvertSeries,
     key: Literal["inlet_control_depth", "outlet_control_depth", "full_length", "free_length"],
     line: str,
+    context: _RstContext,
 ) -> None:
     """Store numeric HY-8 values alongside any asterisk qualifiers."""
-    values, qualifiers = _parse_reported_series(line)
+    values, qualifiers = _parse_reported_series(line, factor=context.factor(line, key, "m"))
     culvert[key] = values
     if key == "inlet_control_depth":
         culvert["inlet_control_depth_qualifier"] = qualifiers
@@ -243,6 +351,10 @@ def parse_series(line: str, *, expected_unit: ReportUnit | None = None) -> list[
     without an expected unit retains its historical behaviour.
     """
     factor = _report_unit_factor(line, expected_unit=expected_unit)
+    return _parse_series_values(line, factor)
+
+
+def _parse_series_values(line: str, factor: float) -> list[float]:
     parts: list[str] = line.split(",")[1:]
     values: list[float] = []
     for part in parts:
@@ -259,18 +371,9 @@ def parse_series(line: str, *, expected_unit: ReportUnit | None = None) -> list[
 
 def _report_unit_factor(line: str, *, expected_unit: ReportUnit | None = None) -> float:
     """Normalize English report labels; reject contradictions for known fields."""
-    label = line.split(",", 1)[0].lower().replace(" ", "")
     if expected_unit is not None:
-        declaration = re.search(r"\(([^()]*)\)$", label)
-        if declaration is not None:
-            token = declaration.group(1)
-            if token in _REPORT_UNITS[expected_unit]:
-                return _REPORT_UNITS[expected_unit][token]
-        elif "(" not in label and ")" not in label:
-            # Unlabelled legacy fields are not evidence of units.
-            return 1.0
-        msg = f"Unsupported or incompatible HY-8 report unit for {expected_unit}: {line.split(',', 1)[0]!r}"
-        raise ValueError(msg)
+        return _report_unit_declaration(line, expected_unit)[2]
+    label = line.split(",", 1)[0].lower().replace(" ", "")
     if "(cfs)" in label:
         return CFS_TO_CMS
     if "(ft)" in label or "(ft/s)" in label:
@@ -278,9 +381,25 @@ def _report_unit_factor(line: str, *, expected_unit: ReportUnit | None = None) -
     return 1.0
 
 
-def _parse_reported_series(line: str) -> tuple[list[float], list[str]]:
+def _report_unit_declaration(line: str, expected_unit: ReportUnit) -> tuple[str | None, str | None, float]:
+    """Resolve the original token, canonical source unit, and conversion together."""
+    label = line.split(",", 1)[0]
+    declaration = re.search(r"\(([^()]*)\)$", label.rstrip(" "))
+    if declaration is not None:
+        raw_unit = declaration.group(1)
+        token = raw_unit.lower().replace(" ", "")
+        if token in _REPORT_UNITS[expected_unit]:
+            source_unit, factor = _REPORT_UNITS[expected_unit][token]
+            return raw_unit, source_unit, factor
+    elif "(" not in label and ")" not in label:
+        # Preserve historical bare-label scale without claiming actual units.
+        return None, None, 1.0
+    msg = f"Unsupported or incompatible HY-8 report unit for {expected_unit}: {label!r}"
+    raise ValueError(msg)
+
+
+def _parse_reported_series(line: str, *, factor: float) -> tuple[list[float], list[str]]:
     """Parse reported lengths and retain HY-8's trailing asterisk qualifiers."""
-    factor = _report_unit_factor(line, expected_unit="m")
     parts: list[str] = line.split(",")[1:]
     values: list[float] = []
     qualifiers: list[str] = []
@@ -554,6 +673,47 @@ def parse_rsql(path: Path) -> dict[str, list[FlowProfile]]:
     The .rsql file contains detailed, line-by-line output for each flow profile
     calculation, which is more detailed than the summary in the .rst file.
     """
+    return _parse_rsql(path)
+
+
+def parse_rsql_with_units(path: Path) -> ParsedReport[dict[str, list[FlowProfile]]]:
+    """Parse optional RSQL data with supported HY-8 v8 storage-unit evidence.
+
+    The format's English flow storage and dimensionless HW/D contract are not
+    observed unit declarations. Evidence is recorded once for each present
+    supported field per crossing, not for each flow profile or raw field.
+    Missing files retain the legacy empty-data behaviour, with no evidence.
+    """
+    evidence: _Evidence = {}
+    data = _parse_rsql(path, evidence=evidence)
+    return ParsedReport(path, "rsql", data, tuple(evidence.values()))
+
+
+_RSQL_UNIT_CONTRACTS = (
+    ("FlowProfileFlow", "flow", "ft3/s", "m3/s", CFS_TO_CMS),
+    ("HeadwaterToDepth", "headwater_to_depth_ratio", "1", "1", 1.0),
+)
+
+
+def _record_rsql_units(evidence: _Evidence, crossing: str, profile: FlowProfile) -> None:
+    for label, field_name, source_unit, effective_unit, factor in _RSQL_UNIT_CONTRACTS:
+        key = (crossing, "flow_profile", None, field_name)
+        if key not in evidence and label in profile.raw_fields:
+            evidence[key] = ReportUnitEvidence(
+                crossing=crossing,
+                table="flow_profile",
+                culvert_index=None,
+                field=field_name,
+                source_label=label,
+                declared_unit=None,
+                source_unit=source_unit,
+                effective_unit=effective_unit,
+                basis="format_contract",
+                factor=factor,
+            )
+
+
+def _parse_rsql(path: Path, *, evidence: _Evidence | None = None) -> dict[str, list[FlowProfile]]:
     data: dict[str, list[FlowProfile]] = {}
     if not path.exists():
         return data
@@ -574,6 +734,8 @@ def parse_rsql(path: Path) -> dict[str, list[FlowProfile]]:
                 continue
             if line.startswith("EndFlowProfile"):
                 data.setdefault(current_crossing, []).append(current_profile)
+                if evidence is not None:
+                    _record_rsql_units(evidence, current_crossing, current_profile)
                 current_profile = None
                 continue
             if ":" not in line:
@@ -621,6 +783,10 @@ __all__: list[str] = [
     "Hy8ResultRow",
     "Hy8Results",
     "Hy8Series",
+    "ParsedReport",
+    "ReportUnitEvidence",
     "parse_rsql",
+    "parse_rsql_with_units",
     "parse_rst",
+    "parse_rst_with_units",
 ]
