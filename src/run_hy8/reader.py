@@ -36,15 +36,19 @@ if TYPE_CHECKING:
     import pandas as pd
 
 
-def load_project_from_hy8(path: Path) -> Hy8Project:
-    """Read a .hy8 file from disk and convert it into a Hy8Project object model.
+def load_project_from_hy8(path: Path, *, preserve_display_units: bool = False) -> Hy8Project:
+    """Read a .hy8 file from disk and convert it into a normalized SI model.
 
     Args:
         path: The path to the .hy8 file.
+        preserve_display_units: Retain a declared UNITS display flag independently
+            of SI inputs. The default ignores it (legacy behaviour). When enabled,
+            invalid or duplicate declarations are rejected, and a missing flag
+            leaves the project display override unset.
     """
     parser: _Hy8Parser = _Hy8Parser.from_path(path=path)
     try:
-        return parser.parse()
+        return parser.parse(preserve_display_units=preserve_display_units)
     except StopIteration as exc:
         msg = f"Unexpected end of HY-8 project {path}."
         raise ValueError(msg) from exc
@@ -166,7 +170,7 @@ class _Hy8Parser:
         text: str = path.read_text(encoding="utf-8-sig")
         return cls(text.splitlines(), source=path)
 
-    def parse(self) -> Hy8Project:
+    def parse(self, *, preserve_display_units: bool = False) -> Hy8Project:
         """Parse the entire file stream and return a complete Hy8Project."""
         project = Hy8Project()
         self._consume_header()
@@ -175,6 +179,14 @@ class _Hy8Parser:
             card: _Hy8Card = self._stream.next_card()
             if card.key == "ENDPROJECTFILE":
                 break
+            if card.key == "UNITS":
+                # The flag describes display only; all file data use English storage.
+                if preserve_display_units:
+                    if project.display_units is not None:
+                        msg = "Duplicate UNITS display flag."
+                        raise ValueError(msg)
+                    project.display_units = self._parse_display_units(card)
+                continue
             if card.key == "NUMCROSSINGS":
                 expected_crossings = card.integer()
                 continue
@@ -190,6 +202,16 @@ class _Hy8Parser:
         # declare the project as SI, since all internal values have been converted.
         project.units = UnitSystem.SI
         return project
+
+    @staticmethod
+    def _parse_display_units(card: _Hy8Card) -> UnitSystem:
+        """Parse an explicit, supported HY-8 v8 display flag."""
+        flag = card.integer()
+        for system in UnitSystem:
+            if system.project_flag == flag:
+                return system
+        msg = f"Unsupported UNITS display flag: {flag}."
+        raise ValueError(msg)
 
     def _consume_header(self) -> None:
         try:
@@ -211,9 +233,6 @@ class _Hy8Parser:
 
     def _apply_project_card(self, project: Hy8Project, card: _Hy8Card) -> None:
         """Apply a card's value to the top-level Hy8Project object."""
-        if card.key == "UNITS":
-            # The UNITS flag is for display only; HY-8 calculations are English units.
-            return
         if card.key == "EXITLOSSOPTION":
             project.exit_loss_option = card.integer()
         elif card.key == "PROJTITLE":

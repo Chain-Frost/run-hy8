@@ -178,7 +178,7 @@ round_tripped = Hy8FileWriter(project).write(Path("output/round_trip.hy8"))
 print(f"Serialized {round_tripped}")
 ```
 
-The reader converts project dimensions and flows to SI, regardless of the stored display flag. Review the supported fields before
+The reader converts project dimensions and flows to SI, regardless of the stored display flag. Use `preserve_display_units=True` to retain that flag as a separate project setting. Review the supported fields before
 rewriting an existing file. The writer only serializes the features represented by the model.
 
 ## Parsing HY-8 outputs
@@ -243,7 +243,7 @@ in the hydraulic helpers, or `--roadway-overtopping warn|allow` with CLI executi
 The default `ERROR` checks actual reported roadway discharge after execution.
 See [roadway coefficient, profile, policy and validation contracts](docs/roadway_overtopping.md).
 
-Project/JSON `units` selects the numerical authoring units and the display flag: SI geometry in metres and flows in m3/s, or English geometry in feet and flows in ft3/s. The roadway coefficient is always SI. The file stores English geometry and flows independently of its display flag. For machine-readable field units and details, see [unit contracts](docs/unit_contracts.md).
+Project/JSON `units` selects the numerical authoring units: SI geometry in metres and flows in m3/s, or English geometry in feet and flows in ft3/s. The optional project/JSON `display_units` selects display units independently (default: the authored units). The roadway coefficient is always SI. The file stores English geometry and flows independently of its display flag. For machine-readable field units and details, see [unit contracts](docs/unit_contracts.md).
 
 For quick scripting, describe your project in JSON and let the CLI write the `.hy8` file. The same schema is used
 by the checked-in `sample_project.json`:

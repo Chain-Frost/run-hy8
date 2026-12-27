@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -137,20 +137,26 @@ def execute_case(
     display_units: UnitSystem = UnitSystem.SI,
 ) -> dict[str, object]:
     output.mkdir(parents=True, exist_ok=True)
+    project = replace(project, display_units=display_units)
     path = Hy8FileWriter(project).write(output / "case.hy8")
-    set_display_units(path, display_units)
     shutil.copyfile(path, output / "authored.hy8")
     executable.open_run_save(path)
-    saved = load_project_from_hy8(path)
+    saved = load_project_from_hy8(path, preserve_display_units=True)
     verify_saved_inputs(project, saved)
+    if saved.display_units is not display_units:
+        msg = "HY-8 changed the requested display units."
+        raise ValueError(msg)
     entry = parse_rst(path.with_suffix(".rst"))["Roadway"]
     profiles = parse_rsql(path.with_suffix(".rsql")).get("Roadway", [])
     results = Hy8Results(entry, profiles)
     check_roadway_overtopping(results, "Roadway", RoadwayOvertoppingPolicy.ALLOW)
     roundtrip = Hy8FileWriter(saved).write(output / "roundtrip.hy8")
-    set_display_units(roundtrip, display_units)
     executable.open_run_save(roundtrip)
-    verify_saved_inputs(saved, load_project_from_hy8(roundtrip))
+    regenerated = load_project_from_hy8(roundtrip, preserve_display_units=True)
+    verify_saved_inputs(saved, regenerated)
+    if regenerated.display_units is not display_units:
+        msg = "The regenerated HY-8 project changed the requested display units."
+        raise ValueError(msg)
     if parse_rst(roundtrip.with_suffix(".rst")) != {"Roadway": entry}:
         msg = "Reader/writer round-trip changed the executable report."
         raise ValueError(msg)
@@ -168,14 +174,6 @@ def execute_case(
     }
     (output / "evidence.json").write_text(json.dumps(evidence, indent=2, allow_nan=True), encoding="utf-8")
     return evidence
-
-
-def set_display_units(path: Path, units: UnitSystem) -> None:
-    # The experiment varies only the display flag, leaving every English input
-    # card identical. Existing EN-authored models use English geometry/flows.
-    lines = path.read_text(encoding="utf-8").splitlines()
-    lines = [f"UNITS                {units.project_flag}" if line.startswith("UNITS ") else line for line in lines]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def source_identity(executable: Hy8Executable) -> dict[str, object]:

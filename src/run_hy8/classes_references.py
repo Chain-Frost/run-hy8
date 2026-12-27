@@ -1,11 +1,13 @@
 """Core data classes and references for run-hy8."""
 
+from __future__ import annotations
+
 from _collections_abc import Sequence
 from enum import Enum
 
 
 class UnitSystem(Enum):
-    """Model authoring units and the HY-8 display flag.
+    """Unit-system selection for model inputs, HY-8 display, or explicit operations.
 
     The v8 project file stores English lengths and flows in both modes.
     The reader always returns a normalized SI model.
@@ -23,6 +25,18 @@ class UnitSystem(Enum):
         """
         self.cli_flag: str = cli_flag
         self.project_flag: int = project_flag
+
+    @classmethod
+    def from_label(cls, value: object) -> UnitSystem:
+        """Parse an enum member, member name or CLI flag (case-insensitive)."""
+        if isinstance(value, cls):
+            return value
+        normalized = str(value).strip().upper()
+        for unit in cls:
+            if unit.cli_flag.upper() == normalized or unit.name == normalized:
+                return unit
+        msg = f"Unsupported unit system '{value}'"
+        raise ValueError(msg)
 
 
 class ValidationError(ValueError):
