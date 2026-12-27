@@ -17,6 +17,50 @@ the `run_hy8` package.
 
 ## Results
 
+Use `parse_rst_with_units(path)` and `parse_rsql_with_units(path)` to retain
+source-unit evidence without adding fields to the existing data dictionaries
+or rows. Both return a `ParsedReport` containing the source path, source
+format, supported format contract (HY-8 v8), the original parser's data
+structure, and a tuple of immutable `ReportUnitEvidence` records.
+
+For example:
+
+```python
+from pathlib import Path
+
+from run_hy8 import Hy8Results, parse_rst_with_units
+
+report = parse_rst_with_units(Path("crossing.rst"))
+crossing_name = next(iter(report.data))
+rows = Hy8Results(report.data[crossing_name]).rows
+for item in report.unit_evidence:
+    print(item.crossing, item.field, item.declared_unit, item.effective_unit, item.basis)
+```
+
+- RST evidence is retained once per crossing, report table, culvert index
+  (if applicable), and numeric field. It includes the original label, exact
+  declared token (e.g. `cfs`), canonical source unit (e.g. `ft3/s`), effective
+  output unit (`m3/s`), and applied conversion factor. For repeated fields,
+  evidence corresponds to the last occurrence, matching the parser's retained
+  data. The crossing velocity alias and flow matching tolerance inherit their
+  source evidence; no additional records are emitted for them.
+- A recognized unlabelled legacy RST field is marked `legacy_unlabelled` with
+  `source_unit=None` and `declared_unit=None`. A factor of one and the expected
+  effective output unit describe the retained legacy parser behaviour, not
+  independently verified source units. Explicit incompatible declarations
+  still raise an error. Unrecognized and omitted fields have no evidence.
+- RSQL evidence is marked `format_contract`: supported v8 files store
+  `FlowProfileFlow` in `ft3/s` and `HeadwaterToDepth` as a dimensionless ratio.
+  These are not observed declaration tokens. Evidence is stored once for each
+  supported field present in at least one completed profile per crossing,
+  not for each profile. It is not proof that every profile contains that field
+  or a finite value. Other raw fields and legacy `headwater_depth` remain
+  unqualified. The format contract is not an observed executable version.
+
+The legacy functions `parse_rst` and `parse_rsql` retain their original
+return structures and do not collect evidence. No new unit conversion or
+`DataFrame` schema changes are required by downstream consumers.
+
 ::: run_hy8.results
 
 ## HY-8 executable
