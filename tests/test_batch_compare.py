@@ -97,3 +97,51 @@ def test_batch_cli_reports_all_failures(tmp_path: Path, monkeypatch: pytest.Monk
         assert "velocity" in rows[5]["message"]
     assert sentinel.read_text(encoding="utf-8") == "keep"
     assert len(list(tmp_path.glob("run-*"))) == 2
+
+
+def test_collapsed_batch_range_preserves_other_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pd, "read_excel", lambda _: pd.DataFrame([_source(), _source(1e-12)]))
+    monkeypatch.setattr(batch, "Hy8Executable", _Solver)
+    scenarios, _ = batch.load_scenarios(tmp_path / "source.xlsx")
+    rows = batch.process_batch(scenarios, 1, tmp_path / "unused.exe", tmp_path)
+    assert [row["status"] for row in rows] == ["ok", "error"]
+    assert "six-decimal cfs" in str(rows[1]["message"])
+    assert rows[1]["Q_input"] == 1e-12
+    assert "S00001_Pipe" not in (tmp_path / "batch_0001" / "batch.hy8").read_text(encoding="utf-8")
+
+    rows = batch.process_batch(scenarios[1:], 2, tmp_path / "unused.exe", tmp_path)
+    assert "six-decimal cfs" in str(rows[0]["message"])
+    assert not (tmp_path / "batch_0002" / "batch.hy8").exists()
+
+
+def test_optional_analyst_output_preserves_machine_values(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("ryan_core.functions.csv_safety")
+    source = _source() | {"internalName": '=SUM(1, "2")', "Chan ID": "\t@channel", "V": 2.0}
+    monkeypatch.setattr(pd, "read_excel", lambda _: pd.DataFrame([source]))
+    monkeypatch.setattr(batch, "Hy8Executable", _Solver)
+    # The fake report keys its crossing by the generated name.
+    monkeypatch.setattr(batch.Scenario, "crossing_name", property(lambda _: "S00000_Pipe"))
+    output = tmp_path / "machine.csv"
+    analyst = tmp_path / "analyst.csv"
+    args = ["--output", str(output), "--spreadsheet-output", str(analyst), "--workdir", str(tmp_path)]
+
+    assert batch.main(args) == 0
+    with output.open(encoding="utf-8", newline="") as handle:
+        machine_row = next(csv.DictReader(handle))
+    with analyst.open(encoding="utf-8-sig", newline="") as handle:
+        analyst_row = next(csv.DictReader(handle))
+
+    assert list(machine_row) == list(analyst_row)
+    assert machine_row["internalName"] == '=SUM(1, "2")'
+    assert machine_row["Chan ID"] == "@channel"
+    assert analyst_row["internalName"] == "'" + machine_row["internalName"]
+    assert analyst_row["Chan ID"] == "'" + machine_row["Chan ID"]
+    assert float(analyst_row["V_diff"]) == pytest.approx(-0.6)
+
+
+def test_spreadsheet_output_cannot_alias_machine_output(tmp_path: Path) -> None:
+    output = tmp_path / "same.csv"
+    output.write_text("keep", encoding="utf-8")
+    with pytest.raises(SystemExit, match="Spreadsheet output must differ"):
+        batch.main(["--output", str(output), "--spreadsheet-output", str(output)])
+    assert output.read_text(encoding="utf-8") == "keep"

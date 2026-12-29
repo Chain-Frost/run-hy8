@@ -1,5 +1,6 @@
 """Public API for run-hy8, a package to interact with the HY-8 hydraulics program."""
 
+from ._flow_range import validate_flow_range_precision
 from .classes_references import UnitSystem
 from .config import load_project_from_json, project_from_mapping
 from .ellipse_catalogue import (
@@ -118,4 +119,5 @@ __all__: list[str] = [
     "read_hy8_path_file",
     "resolve_hy8_path",
     "save_hy8_path",
+    "validate_flow_range_precision",
 ]

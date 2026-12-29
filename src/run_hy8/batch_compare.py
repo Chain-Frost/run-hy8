@@ -8,8 +8,11 @@ import math
 import os
 import re
 import tempfile
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from importlib import import_module
 from pathlib import Path
+from typing import cast
 
 import pandas as pd
 
@@ -28,8 +31,11 @@ from . import (
     RoadwaySurface,
     UnitSystem,
     check_roadway_overtopping,
+    validate_flow_range_precision,
 )
 from .results import Hy8Results, parse_rsql, parse_rst
+
+_AnalystCsvWriter = Callable[[Path, Iterable[str], Iterable[Mapping[str, object]]], None]
 
 
 @dataclass(slots=True)
@@ -78,6 +84,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         default=Path("hy8_velocity_comparison.csv"),
         help="CSV comparison output.",
+    )
+    parser.add_argument(
+        "--spreadsheet-output",
+        type=Path,
+        help="Optional analyst CSV with formula-like text escaped. Requires run-hy8[analyst].",
     )
     parser.add_argument(
         "--workdir",
@@ -228,7 +239,9 @@ def build_crossing(scenario: Scenario) -> CulvertCrossing:
 
 def build_flow_range(q: float) -> tuple[float, float, float]:
     """Bracket the requested design flow without substituting a different discharge."""
-    return 0.9 * q, q, 1.1 * q
+    bounds = 0.9 * q, q, 1.1 * q
+    validate_flow_range_precision(*bounds, units=UnitSystem.SI)
+    return bounds
 
 
 def build_record(
@@ -292,8 +305,34 @@ def process_batch(
     batch_dir = workdir / f"batch_{batch_index:04d}"
     batch_dir.mkdir(parents=True, exist_ok=False)
     project = Hy8Project(title=f"batch_{batch_index}", designer="batch-tool", units=UnitSystem.SI)
+    pending: list[Scenario] = []
+    records: list[dict[str, float | str] | None] = []
     for scenario in scenarios:
-        project.crossings.append(build_crossing(scenario))
+        try:
+            crossing = build_crossing(scenario)
+        except ValueError as exc:
+            records.append(build_record(scenario, status="error", message=str(exc), workdir=str(batch_dir)))
+        else:
+            project.crossings.append(crossing)
+            pending.append(scenario)
+            records.append(None)
+    try:
+        solved = _solve_project(project, pending, exe_path, batch_dir) if pending else []
+    except (OSError, RuntimeError, ValueError) as exc:
+        solved = [
+            build_record(scenario, status="error", message=f"{type(exc).__name__}: {exc}", workdir=str(batch_dir))
+            for scenario in pending
+        ]
+    solved_records = iter(solved)
+    return [record if record is not None else next(solved_records) for record in records]
+
+
+def _solve_project(
+    project: Hy8Project,
+    scenarios: list[Scenario],
+    exe_path: Path,
+    batch_dir: Path,
+) -> list[dict[str, float | str]]:
     hy8_path = batch_dir / "batch.hy8"
     Hy8FileWriter(project).write(hy8_path)
     executor = Hy8Executable(exe_path)
@@ -380,15 +419,55 @@ def run_batches(
     return records
 
 
+def _write_machine_csv(output: Path, rows: list[dict[str, float | str]]) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as handle:
+        temp = Path(handle.name)
+    try:
+        pd.DataFrame(rows).to_csv(temp, index=False)
+        temp.replace(output)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def _load_analyst_csv_writer() -> _AnalystCsvWriter:
+    try:
+        module = import_module("ryan_core.functions.csv_safety")
+        return cast(_AnalystCsvWriter, module.write_safe_csv)
+    except (ImportError, AttributeError) as exc:
+        msg = 'Install "run-hy8[analyst]" to use --spreadsheet-output.'
+        raise SystemExit(msg) from exc
+
+
+def _write_analyst_csv(output: Path, rows: list[dict[str, float | str]], writer: _AnalystCsvWriter) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    # Like the machine CSV, write missing numeric values as empty cells.
+    analyst_rows = (
+        {field: None if isinstance(value, float) and math.isnan(value) else value for field, value in row.items()}
+        for row in rows
+    )
+    with tempfile.TemporaryDirectory(dir=output.parent) as staging_dir:
+        temp = Path(staging_dir) / output.name
+        writer(temp, rows[0], analyst_rows)
+        temp.replace(output)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Write a complete comparison and return nonzero on any failed scenario."""
     args = parse_args(argv)
     if args.max_batches < 0 or args.max_scenarios < 0 or args.batch_size <= 0 or args.workers <= 0:
         msg = "Limits must be non-negative and batch size and workers must be positive."
         raise SystemExit(msg)
-    if args.output.resolve() in {args.input.resolve(), args.exe.resolve()}:
+    output = Path(args.output)
+    spreadsheet_output: Path | None = args.spreadsheet_output
+    protected = {args.input.resolve(), args.exe.resolve()}
+    if output.resolve() in protected:
         msg = "CSV output must differ from input workbook and executable."
         raise SystemExit(msg)
+    if spreadsheet_output is not None and spreadsheet_output.resolve() in protected | {output.resolve()}:
+        msg = "Spreadsheet output must differ from the machine CSV, input workbook and executable."
+        raise SystemExit(msg)
+    analyst_writer = _load_analyst_csv_writer() if spreadsheet_output is not None else None
     scenarios, skipped = load_scenarios(args.input)
     available = len(scenarios)
     if args.max_scenarios:
@@ -406,15 +485,10 @@ def main(argv: list[str] | None = None) -> int:
         batch_size=args.batch_size,
         workers=args.workers,
     )
-    output = Path(args.output)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as handle:
-        temp = Path(handle.name)
-    try:
-        pd.DataFrame(rows).to_csv(temp, index=False)
-        temp.replace(output)
-    finally:
-        temp.unlink(missing_ok=True)
+    _write_machine_csv(output, rows)
+    if spreadsheet_output is not None and analyst_writer is not None:
+        _write_analyst_csv(spreadsheet_output, rows, analyst_writer)
+        print(f"Wrote analyst CSV to {spreadsheet_output}.")
     errors = sum(row["status"] != "ok" for row in rows)
     print(f"Wrote {len(rows)} rows to {output} ({errors} errors).")
     return 1 if errors else 0

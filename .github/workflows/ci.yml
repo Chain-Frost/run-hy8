@@ -44,7 +44,7 @@ jobs:
       - name: Install package and pytest
         shell: pwsh
         run: |
-          python -m pip install -e .[excel] pytest
+          python -m pip install -e .[analyst] pytest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify Python ${{ matrix.python-version }} import

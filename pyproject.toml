@@ -30,6 +30,7 @@ classifiers = [
 
 [project.optional-dependencies]
 excel = ["openpyxl>=3.1.5"]
+analyst = ["openpyxl>=3.1.5", "ryan-core>=26.12.28.1"]
 dev = ["build", "pandas-stubs", "pyright", "ruff==0.16.6", "pytest", "pytest-cov", "mkdocs", "mkdocs-material", "mkdocstrings[python]"]
 
 [tool.setuptools.packages.find]

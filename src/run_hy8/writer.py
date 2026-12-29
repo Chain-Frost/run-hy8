@@ -9,6 +9,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import TextIO, cast
 
+from ._flow_range import flow_to_cfs, format_card_decimal, validate_flow_range_precision
 from .classes_references import UnitSystem
 from .ellipse_catalogue import EllipticalCatalogueSize, find_ellipse_catalogue_size
 from .inlet_configurations import resolve_v8_inlet_spec
@@ -27,7 +28,7 @@ from .type_helpers import (
     RoadwayShape,
     TailwaterType,
 )
-from .units import cms_to_cfs, feet_to_metres, metres_to_feet, weir_coefficient_to_english
+from .units import feet_to_metres, metres_to_feet, weir_coefficient_to_english
 
 
 class Hy8FileWriter:
@@ -97,6 +98,12 @@ class Hy8FileWriter:
         """Return writer-specific validation errors that require project units."""
         errors: list[str] = []
         for crossing_index, crossing in enumerate(self.project.crossings, start=1):
+            flow = crossing.flow
+            if flow.method is FlowMethod.MIN_DESIGN_MAX and not flow.validate():
+                try:
+                    validate_flow_range_precision(flow.minimum, flow.design, flow.maximum, units=self.project.units)
+                except ValueError as exc:
+                    errors.append(f"Crossing #{crossing_index} ({crossing.name}): {exc}")
             for culvert_index, culvert in enumerate(crossing.culverts, start=1):
                 if culvert.shape is not CulvertShape.ELLIPTICAL:
                     continue
@@ -209,8 +216,8 @@ class Hy8FileWriter:
             candidate: float = lower + (upper - lower) / 2
             if upper == 0:
                 candidate = 0.05
-            stored: str = f"{self._flow_value(candidate):.6f}"
-            if any(f"{self._flow_value(value):.6f}" == stored for value, _ in entries):
+            stored = format_card_decimal(self._flow_value(candidate))
+            if any(format_card_decimal(self._flow_value(value)) == stored for value, _ in entries):
                 msg = "Cannot pad irregular roadway flows distinctly at HY-8's six-decimal input precision."
                 raise ValueError(msg)
             entries.append((candidate, FlowDefinition.DUMMY_FLOW_LABEL if labels else ""))
@@ -394,9 +401,7 @@ class Hy8FileWriter:
 
     def _flow_value(self, value: float) -> float:
         """Convert a flow from cms (model) to cfs (file) if necessary."""
-        if self.project.units is UnitSystem.SI:
-            return cms_to_cfs(value)
-        return value
+        return flow_to_cfs(value, units=self.project.units)
 
     @staticmethod
     def _write_card(handle: TextIO, name: str, *values: object) -> None:
@@ -415,7 +420,7 @@ class Hy8FileWriter:
         def fmt_numeric(value: float) -> str:
             if isinstance(value, int):
                 return str(value)
-            return f"{float(value):.6f}"
+            return format_card_decimal(value)
 
         if name:
             line: str = name if len(name) >= card_column else f"{name:<{card_column}}"
