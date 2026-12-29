@@ -1,9 +1,25 @@
 # run-hy8
 
-run hy8 and parse outputs via python
+Build and inspect HY-8 projects, run the Windows HY-8 executable and read its results
+from Python. Windows with Python 3.11–3.15 is supported.
 
-Utilities for assembling HY-8 project files and running the HY-8 executable from Python. The focus is on a
-pythonic, extensible object model that can be imported into other scripts, with Windows/Python 3.11 through 3.15 as the supported runtimes.
+## Choose a workflow
+
+- To try the file writer in a writable directory, run the commands below. The demo
+  writes a project without launching HY-8. Choose an unused output name.
+- For a simulation, install HY-8 separately and configure its executable. Review the
+  project units, geometry, flow range, tailwater and road levels before running.
+- For independent SI calculations without HY-8, use
+  [Ryan Culverts](https://github.com/Chain-Frost/ryan-culverts).
+  [Ryan Crossings](https://github.com/Chain-Frost/ryan-crossings) covers alternatives,
+  floodways and solver adapters. [Ryan Tools](https://github.com/Chain-Frost/ryan-tools)
+  provides the broader project workflows.
+
+```powershell
+python -m pip install run-hy8
+python -m run_hy8 --help
+python -m run_hy8 demo --output demo.hy8
+```
 
 ## Highlights
 
@@ -35,9 +51,8 @@ The `run-hy8` project is organized into the following modules:
 
 ## Quick Start
 
-```powershell
-python -m pip install --user -e .
-```
+After installation, build a single crossing in Python. For development from a source checkout,
+install with `python -m pip install -e .` in a virtual environment.
 
 ```python
 from pathlib import Path
