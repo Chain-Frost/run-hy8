@@ -409,6 +409,14 @@ Invalid inputs stop processing. For valid inputs each selected scenario gets
 a CSV row, including worker failures. Check the exit code and the status,
 message and workdir columns. Repeated runs preserve prior run directories.
 A completed comparison replaces the requested CSV even when it includes errors.
+Each scenario uses 90%, 100%, and 110% of `Q` for the HY-8 flow range. A range
+that collapses at six-decimal cfs precision produces an error for that scenario.
+Python callers can check an existing range with `validate_flow_range_precision`.
+
+Use `--spreadsheet-output analyst.csv` with `run-hy8[analyst]` to create a
+separate CSV for opening in a spreadsheet. This copy escapes formula-like text
+in cells and keeps numeric results numeric. Use the standard `--output` CSV for
+machine processing to retain the original text values.
 
 Each HY-8 process has a 600-second timeout. Pass a positive finite number of
 seconds as `Hy8Executable(timeout=...)` to change it for a Python caller.
