@@ -177,7 +177,7 @@ class Hy8Executable:
         startup = subprocess.STARTUPINFO()
         startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         startup.wShowWindow = subprocess.SW_HIDE
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603 - validated local executable and project passed as separate arguments
             command, check=check, capture_output=True, text=True, startupinfo=startup, timeout=self.timeout
         )
 
