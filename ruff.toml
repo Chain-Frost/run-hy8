@@ -36,6 +36,7 @@ select = [
     "N",      # naming conventions
     "PERF",   # performance
     "PD",     # pandas API correctness and maintainability
+    "NPY",    # NumPy API correctness and maintainability
     "PGH",    # pygrep-hooks / code hygiene
     "PIE",    # miscellaneous Python improvements
     "PLC",    # Pylint convention
@@ -74,8 +75,6 @@ ignore = [
     # Constructors and protocol methods inherit their public type documentation.
     "D105",   # missing docstring in magic method
     "D107",   # missing docstring in __init__
-    # Public APIs intentionally retain built-in exception types for compatibility.
-    "TRY003", # long messages on standard exception types
 ]
 
 [lint.mccabe]
@@ -91,9 +90,7 @@ convention = "google"
     "ANN401", # Standalone adapters accept dynamically typed tabular and report values.
     "D",      # Standalone utility functions do not form the package's public API.
     "E402",
-    "ERA",    # Utility/demo scripts may intentionally retain commented-out code.
     "INP001", # Standalone scripts are not an importable package.
-    "PGH003", # Pandas typing gaps require broad type ignores in standalone scripts.
 ]
 "tests/**/*.py" = [
     "D",      # Test functions do not need production-quality docstrings.
@@ -101,24 +98,14 @@ convention = "google"
     "SLF001", # Tests may inspect or replace private state to verify behavior.
 ]
 "tests/hy8runner/**/*.py" = [
-    "B905",   # The HY-8 comparison harness intentionally preserves truncating zip behaviour.
     "C901",   # Comparison validation remains one traceable routine.
     "ERA",    # The comparison writer retains placeholders for unsupported HY-8 cards.
     "F403",   # The comparison package re-exports its helper modules.
     "PTH",    # The comparison harness preserves HY-8's string-path interface.
     "S603",   # The comparison harness invokes the configured local HY-8 executable.
 ]
-"src/run_hy8/config.py" = [
-    "ANN401", # Configuration decoding validates dynamically typed JSON values at runtime.
-]
-"src/run_hy8/executor.py" = [
-    "S603",   # Executes a fixed HY-8 command assembled from validated local paths.
-]
 "src/run_hy8/hydraulics.py" = [
     "C901",   # Flow-search orchestration remains one traceable decision procedure.
-]
-"src/run_hy8/models/base.py" = [
-    "ANN401", # Model validators intentionally accept values before runtime type validation.
 ]
 "src/run_hy8/models/culvert_crossing.py" = [
     "ANN401",  # Keyword compatibility adapter validates dynamic values at runtime.
@@ -135,7 +122,6 @@ convention = "google"
     "C901",   # Report parsing remains one traceable state-machine procedure.
 ]
 "src/run_hy8/type_helpers.py" = [
-    "ANN401", # Runtime enum coercion accepts arbitrary input before validation.
     "UP042",  # Preserve established str-plus-Enum string behaviour in the public API.
 ]
 

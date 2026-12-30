@@ -310,7 +310,7 @@ def _parse_culvert(entry: JSONMapping, *, crossing_name: str) -> CulvertBarrel:
     return culvert
 
 
-def _parse_surface(value: Any) -> RoadwaySurface:
+def _parse_surface(value: object) -> RoadwaySurface:
     """Convert a roadway surface name from config into a RoadwaySurface enum member.
 
     Normalizes the input string by making it uppercase and replacing hyphens
@@ -330,7 +330,7 @@ def _parse_surface(value: Any) -> RoadwaySurface:
         raise ValueError(msg) from exc
 
 
-def _parse_culvert_shape(value: Any) -> CulvertShape:
+def _parse_culvert_shape(value: object) -> CulvertShape:
     """Convert a culvert shape name from config into a CulvertShape enum member.
 
     Normalizes the input string to uppercase to match enum member names.
@@ -349,7 +349,7 @@ def _parse_culvert_shape(value: Any) -> CulvertShape:
         raise ValueError(msg) from exc
 
 
-def _parse_culvert_material(value: Any) -> CulvertMaterial:
+def _parse_culvert_material(value: object) -> CulvertMaterial:
     """Convert a culvert material name from config into a CulvertMaterial enum member.
 
     Normalizes the input string by making it uppercase and replacing spaces
@@ -369,7 +369,7 @@ def _parse_culvert_material(value: Any) -> CulvertMaterial:
         raise ValueError(msg) from exc
 
 
-def _parse_tailwater_type(value: Any) -> TailwaterType:
+def _parse_tailwater_type(value: object) -> TailwaterType:
     """Convert a tailwater type name from config into a TailwaterType enum member.
 
     Normalizes the input string by making it uppercase and replacing hyphens

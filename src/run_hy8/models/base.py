@@ -84,14 +84,14 @@ def crossing_list() -> list[CulvertCrossing]:
     return []
 
 
-def normalize_sequence(value: Any) -> list[Any]:
+def normalize_sequence(value: object) -> list[Any]:
     """Return a list or fall back to an empty list for non-sequence values."""
     if isinstance(value, ABCSequence) and not isinstance(value, (str, bytes)):
         return list(cast(Sequence[Any], value))
     return []
 
 
-def normalize_mapping(value: Any) -> Mapping[str, Any]:
+def normalize_mapping(value: object) -> Mapping[str, Any]:
     """Return a mapping or an empty dict if the value is not mapping-like."""
     if isinstance(value, ABCMapping):
         return cast(Mapping[str, Any], value)
