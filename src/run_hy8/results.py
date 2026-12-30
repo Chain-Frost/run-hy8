@@ -157,21 +157,58 @@ class _RstContext:
 
 
 def parse_rst(path: Path) -> dict[str, Hy8Series]:
-    """Parse a .rst report file into a dictionary of data series keyed by crossing name.
+    """Parse an RST summary report.
 
-    The .rst file contains summary tables for each crossing. This function iterates
-    through the file, identifies the current crossing, and extracts the comma-separated
-    data for flow, headwater, velocity, etc.
+    Parameters
+    ----------
+    path : Path
+        Path to the HY-8 .rst report.
+
+    Returns
+    -------
+    dict[str, Hy8Series]
+        Crossing names mapped to crossing and culvert report series.
+        Recognized explicit units are normalized to SI.
+
+    Raises
+    ------
+    OSError
+        If the report cannot be read.
+    ValueError
+        If the report repeats a crossing summary or declares incompatible units.
+
+    Notes
+    -----
+    Recognized legacy fields without a declaration retain their numeric values.
     """
     return _parse_rst(path)
 
 
 def parse_rst_with_units(path: Path) -> ParsedReport[dict[str, Hy8Series]]:
-    """Parse RST data and retain actual unit declarations by crossing/table/field.
+    """Parse an RST summary report with source-unit evidence.
 
-    Recognized bare legacy fields remain source-unit unknown. Derived fields
-    such as the crossing velocity alias and flow matching tolerance inherit
-    the evidence of their source field rather than duplicating it.
+    Parameters
+    ----------
+    path : Path
+        Path to the HY-8 .rst report.
+
+    Returns
+    -------
+    ParsedReport[dict[str, Hy8Series]]
+        Source metadata, the crossing-keyed series from parse_rst and unit evidence
+        for recognized fields by crossing, report table and culvert index where present.
+
+    Raises
+    ------
+    OSError
+        If the report cannot be read.
+    ValueError
+        If the report repeats a crossing summary or declares incompatible units.
+
+    Notes
+    -----
+    Legacy fields without a declaration have unknown source units.
+    Derived aliases and the discharge matching tolerance share their source evidence.
     """
     evidence: _Evidence = {}
     data = _parse_rst(path, evidence=evidence)
@@ -668,21 +705,55 @@ def _text_at(values: list[str] | None, index: int) -> str:
 
 
 def parse_rsql(path: Path) -> dict[str, list[FlowProfile]]:
-    """Parse a .rsql file into a dictionary of FlowProfile objects grouped by crossing name.
+    """Parse an optional RSQL flow profile report.
 
-    The .rsql file contains detailed, line-by-line output for each flow profile
-    calculation, which is more detailed than the summary in the .rst file.
+    Parameters
+    ----------
+    path : Path
+        Path to the HY-8 .rsql report.
+
+    Returns
+    -------
+    dict[str, list[FlowProfile]]
+        Completed profiles grouped by crossing, or an empty mapping for a missing file.
+        Flow is in m3/s and headwater-to-depth ratio is dimensionless.
+
+    Raises
+    ------
+    OSError
+        If the report cannot be read.
+
+    Notes
+    -----
+    The HY-8 v8 format stores FlowProfileFlow in ft3/s even for SI displays.
+    Original field strings are retained in each profile.
     """
     return _parse_rsql(path)
 
 
 def parse_rsql_with_units(path: Path) -> ParsedReport[dict[str, list[FlowProfile]]]:
-    """Parse optional RSQL data with supported HY-8 v8 storage-unit evidence.
+    """Parse an optional RSQL flow profile report with unit evidence.
 
-    The format's English flow storage and dimensionless HW/D contract are not
-    observed unit declarations. Evidence is recorded once for each present
-    supported field per crossing, not for each flow profile or raw field.
-    Missing files retain the legacy empty-data behaviour, with no evidence.
+    Parameters
+    ----------
+    path : Path
+        Path to the HY-8 .rsql report.
+
+    Returns
+    -------
+    ParsedReport[dict[str, list[FlowProfile]]]
+        Source metadata, completed profiles and the HY-8 v8 storage-unit evidence.
+        The data and evidence are empty if the file is missing.
+
+    Raises
+    ------
+    OSError
+        If the report cannot be read.
+
+    Notes
+    -----
+    Evidence comes from the format contract. It is recorded per supported field
+    present in a crossing, and the format does not provide an explicit declaration.
     """
     evidence: _Evidence = {}
     data = _parse_rsql(path, evidence=evidence)

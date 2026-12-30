@@ -6,10 +6,57 @@ the `run_hy8` package.
 ## Models
 
 ::: run_hy8.models
+    options:
+      filters:
+        - "!^_[^_]"
+        - "!^(hw_from_q|q_from_hw|q_for_hwd)$"
 
 ## Hydraulic helpers
 
 ::: run_hy8.hydraulics
+    options:
+      filters:
+        - "!^_[^_]"
+        - "!^HydraulicsResult$"
+
+::: run_hy8.hydraulics.HydraulicsResult
+    options:
+      docstring_style: numpy
+      heading_level: 3
+
+### CulvertCrossing headwater methods
+
+::: run_hy8.models.CulvertCrossing.hw_from_q
+    options:
+      docstring_style: numpy
+      heading_level: 4
+
+::: run_hy8.models.CulvertCrossing.q_from_hw
+    options:
+      docstring_style: numpy
+      heading_level: 4
+
+::: run_hy8.models.CulvertCrossing.q_for_hwd
+    options:
+      docstring_style: numpy
+      heading_level: 4
+
+### Hy8Project headwater methods
+
+::: run_hy8.models.Hy8Project.hw_from_q
+    options:
+      docstring_style: numpy
+      heading_level: 4
+
+::: run_hy8.models.Hy8Project.q_from_hw
+    options:
+      docstring_style: numpy
+      heading_level: 4
+
+::: run_hy8.models.Hy8Project.q_for_hwd
+    options:
+      docstring_style: numpy
+      heading_level: 4
 
 ## Roadway overtopping
 
@@ -62,6 +109,30 @@ return structures and do not collect evidence. No new unit conversion or
 `DataFrame` schema changes are required by downstream consumers.
 
 ::: run_hy8.results
+    options:
+      filters:
+        - "!^_[^_]"
+        - "!^parse_(rst|rsql)(_with_units)?$"
+
+::: run_hy8.results.parse_rst
+    options:
+      docstring_style: numpy
+      heading_level: 3
+
+::: run_hy8.results.parse_rst_with_units
+    options:
+      docstring_style: numpy
+      heading_level: 3
+
+::: run_hy8.results.parse_rsql
+    options:
+      docstring_style: numpy
+      heading_level: 3
+
+::: run_hy8.results.parse_rsql_with_units
+    options:
+      docstring_style: numpy
+      heading_level: 3
 
 ## HY-8 executable
 
@@ -70,6 +141,20 @@ return structures and do not collect evidence. No new unit conversion or
 ## Reader
 
 ::: run_hy8.reader
+    options:
+      filters:
+        - "!^_[^_]"
+        - "!^(load_project_from_hy8|culvert_dataframe)$"
+
+::: run_hy8.reader.load_project_from_hy8
+    options:
+      docstring_style: numpy
+      heading_level: 3
+
+::: run_hy8.reader.culvert_dataframe
+    options:
+      docstring_style: numpy
+      heading_level: 3
 
 ## Writer
 

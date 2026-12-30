@@ -115,23 +115,28 @@ convention = "google"
     "S603",   # Executes a fixed HY-8 command assembled from validated local paths.
 ]
 "src/run_hy8/hydraulics.py" = [
+    "D416",   # Pilot NumPy sections use underlines.
     "C901",   # Flow-search orchestration remains one traceable decision procedure.
 ]
 "src/run_hy8/models/base.py" = [
     "ANN401", # Model validators intentionally accept values before runtime type validation.
 ]
 "src/run_hy8/models/culvert_crossing.py" = [
+    "D416",   # Pilot NumPy sections use underlines.
     "ANN401",  # Keyword compatibility adapter validates dynamic values at runtime.
     "PLC0415", # Local imports avoid package import cycles during validation and writing.
 ]
 "src/run_hy8/models/project.py" = [
+    "D416",   # Pilot NumPy sections use underlines.
     "PLC0415", # Local imports avoid package import cycles during validation and writing.
 ]
 "src/run_hy8/reader.py" = [
+    "D416",   # Pilot NumPy sections use underlines.
     "C901",    # HY-8 card parsers remain auditable as format-oriented routines.
     "PLC0415", # Local import avoids a reader/model import cycle.
 ]
 "src/run_hy8/results.py" = [
+    "D416",   # Pilot NumPy sections use underlines.
     "C901",   # Report parsing remains one traceable state-machine procedure.
 ]
 "src/run_hy8/type_helpers.py" = [

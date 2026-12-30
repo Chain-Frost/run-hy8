@@ -55,17 +55,24 @@ EXPANSION_FACTOR: float = 2.0
 
 @dataclass(slots=True)
 class HydraulicsResult:
-    """Structured payload returned to callers of the hydraulics helpers.
+    """Store the report values for one hydraulic helper call.
 
-    Attributes:
-        crossing_name: Name of the crossing that produced the result.
-        requested_flow: Flow that the caller asked HY-8 to analyze.
-        requested_headwater: Headwater elevation supplied by the caller.
-        computed_flow: Flow that HY-8 reported in the final result row.
-        computed_headwater: Headwater elevation reported by HY-8.
-        row: The full `Hy8ResultRow` for the converged solution.
-        workspace: Optional path to a workspace directory when the caller
-            requested that temporary HY-8 artifacts be preserved.
+    Attributes
+    ----------
+    crossing_name : str
+        Name of the crossing evaluated by HY-8.
+    requested_flow : float or None
+        Forward lookup discharge in project units (m3/s or ft3/s).
+    requested_headwater : float or None
+        Target elevation for an inverse lookup in project units (m or ft).
+    computed_flow : float
+        Discharge reported in the selected row, in m3/s.
+    computed_headwater : float
+        Headwater elevation reported in the selected row, in metres.
+    row : Hy8ResultRow or None
+        Selected report row with available crossing, culvert and profile fields.
+    workspace : Path or None
+        Artifact directory when keep_files is enabled.
     """
 
     crossing_name: str
