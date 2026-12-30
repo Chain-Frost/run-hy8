@@ -37,6 +37,46 @@ The coefficient is the explicit SI exception in both. Loaded `.hy8` projects are
 converted to SI. Parsed result quantities are now normalized to SI even for English
 reports; consumers that previously used raw English report numbers must adjust.
 
+## HY8-01. Matched crossing input evidence
+
+The input-card check in
+[test_matched_si_crossing_cards](https://github.com/Chain-Frost/run-hy8/blob/main/tests/test_crossing_card_evidence.py)
+uses three 1.2 m circular corrugated-steel barrels, 40 m long, with inverts
+at 10 and 9.5 m, a square-edge headwall, total design flow 6 m³/s, constant
+tailwater at 10 m and a 60 m flat crest. The crest is a deliberately high
+screening input for an isolated barrel comparison. The paved surface uses
+the native automatic coefficient mode. An explicit user-defined coefficient
+requires the manual's bounded range above. See test_coefficient_file_and_dictionary_roundtrip
+and test_invalid_active_coefficient in tests/test_roadway.py for the
+override and failure checks.
+
+When a Manning field is omitted, the circular corrugated-steel default
+comes from the retained HY-8 8.0.1.2 ShapeDB dataset
+/Circular/Corrugated Steel/Mannings, with the scalar applied to both
+fields. See the [catalogue extraction](https://github.com/Chain-Frost/run-hy8/tree/main/reference_docs/catalogue)
+and [inlet and material evidence](hy8_v8_inlet_configurations.md).
+Each supplied Manning value overrides only its own field.
+Unsupported default contexts fail resolution. Ellipses have a separate
+catalogue and saved-file rule as described in the inlet evidence.
+
+This V3 source check compares native Manning cards with the retained database
+node, which is independent of the runtime registry. The V2 file-unit check
+uses 1 ft = 0.3048 m. Thus the total native design flow is 6 / 0.3048³ ft³/s
+(about 211.888 ft³/s) and the crest is 60 / 0.3048 ft (about 196.850 ft).
+Changing only display units leaves all compared input cards identical.
+Absolute tolerance is 5e-7 in file units (ft, ft³/s or s/m⅓ for n) for
+six-place decimal rounding, with relative tolerance zero. The SI reload
+uses 2e-7 m and 2e-8 m³/s, which include the converted half-card increment.
+Inlet and material codes, barrel count and missing coefficient are checked
+exactly.
+
+The card check establishes input transport and V1 reader replay. It needs
+neither the executable nor a ShapeDB installation. Actual native results,
+control interpretation and limit cases remain with
+[run-hy8 #26](https://github.com/Chain-Frost/run-hy8/issues/26),
+[Crossings #11](https://github.com/Chain-Frost/ryan-crossings/issues/11)
+and [Culverts #50](https://github.com/Chain-Frost/ryan-culverts/issues/50).
+
 ## Profile forms
 
 `RoadwayShape.CONSTANT` writes flag 1 and requires exactly two endpoints with equal
