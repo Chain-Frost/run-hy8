@@ -224,3 +224,33 @@ creates its own subdirectory under the workspace so that a repeated run
 cannot pick up an earlier report. Project helpers group those runs by
 crossing. To locate retained reports, use `result.workspace.rglob("*.rst")`
 when `keep_files=True`.
+
+## Read headwater from an existing report
+
+Use the report parser for offline review. This synthetic RST summary has one
+flow row and can be read without a HY-8 executable. The SI values below are
+asserted by the documentation test.
+
+```pycon
+>>> from pathlib import Path
+>>> from tempfile import TemporaryDirectory
+>>> from run_hy8 import Hy8Results, parse_rst_with_units
+>>> with TemporaryDirectory() as directory:
+...     path = Path(directory) / "crossing.rst"
+...     _ = path.write_text(
+...         "Dialog: Summary of Flows at Crossing - Example\n"
+...         "Total Discharge (cfs), 100.00\n"
+...         "Headwater Elevation (ft), 10.00\n",
+...         encoding="utf-8",
+...     )
+...     report = parse_rst_with_units(path)
+>>> row = Hy8Results(report.data["Example"]).require_flow(2.8316846592)
+>>> round(row.flow, 6), round(row.headwater_elevation, 6)
+(2.831685, 3.048)
+>>> flow_units = next(item for item in report.unit_evidence if item.field == "flow")
+>>> flow_units.declared_unit, flow_units.effective_unit
+('cfs', 'm3/s')
+
+```
+
+See the [headwater methods and readers in the API reference](api.md#hydraulic-helpers).

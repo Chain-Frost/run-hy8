@@ -70,3 +70,15 @@ pre-squash commit is not sufficient for the commit-message alternative.
 Release opt-outs do not skip CI, the strict MkDocs build or documentation
 deployment. The release automation has no scheduled or manually dispatched
 publication trigger; only a successful, eligible PR merge can publish.
+
+## NumPy docstring pilot
+
+The public crossing and project headwater methods, `HydraulicsResult`, and the
+project and report readers use NumPy sections. Document input and output units,
+report resolution and failure behavior where they apply. The API reference
+selects the NumPy parser for those objects. Other objects use the Google parser.
+
+With the development dependencies installed, run the 22 scoped numpydoc rules,
+missing and malformed docstring controls, and the offline report example with
+`python -m pytest tests/test_numpy_docstrings.py`. Run
+`python -m mkdocs build --strict --clean` to verify the API reference renders.

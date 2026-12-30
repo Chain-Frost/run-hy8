@@ -98,7 +98,40 @@ class CulvertCrossing(Validatable):
         keep_files: bool = False,
         roadway_overtopping: RoadwayOvertoppingPolicy = RoadwayOvertoppingPolicy.ERROR,
     ) -> HydraulicsResult:
-        """Run HY-8 for a specific discharge and return the resulting headwater."""
+        """Compute headwater for a specified discharge.
+
+        Parameters
+        ----------
+        q : float
+            Requested total crossing discharge in project units (m3/s or ft3/s).
+        hy8 : Hy8Executable or Path or None, optional
+            Executable wrapper or path. The default uses the configured executable.
+        project : Hy8Project or None, optional
+            Parent project supplying metadata, units and the exit-loss option.
+        units : UnitSystem or None, optional
+            Standalone model input units. Defaults to SI when no project is supplied.
+        exit_loss_option : int or None, optional
+            Standalone exit-loss setting. Defaults to zero when no project is supplied.
+        workspace : Path or None, optional
+            Directory for run artifacts. If omitted, create a temporary workspace.
+        keep_files : bool, optional
+            Retain temporary artifacts and include the workspace path in the result.
+            A caller-supplied workspace is retained regardless of this flag.
+        roadway_overtopping : RoadwayOvertoppingPolicy, optional
+            Action on overtopping in any run. The default raises an exception.
+
+        Returns
+        -------
+        HydraulicsResult
+            Selected report row and computed discharge (m3/s) and elevation (m).
+
+        Raises
+        ------
+        ValueError
+            If the report has no unique discharge match or its headwater is non-finite.
+        RoadwayOvertoppingError
+            If a run overtops the roadway and the policy is ERROR.
+        """
         from ..hydraulics import crossing_hw_from_q
 
         logger.info("Crossing {name} running hw_from_q for flow {flow:.4f}", name=self.name, flow=q)
@@ -134,7 +167,49 @@ class CulvertCrossing(Validatable):
         keep_files: bool = False,
         roadway_overtopping: RoadwayOvertoppingPolicy = RoadwayOvertoppingPolicy.ERROR,
     ) -> HydraulicsResult:
-        """Iteratively run HY-8 to find the discharge that produces the requested headwater."""
+        """Find the discharge that produces a target headwater elevation.
+
+        Parameters
+        ----------
+        hw : float
+            Target headwater elevation in project units (m or ft).
+        q_hint : float or None, optional
+            Initial discharge estimate in project units (m3/s or ft3/s).
+        hy8 : Hy8Executable or Path or None, optional
+            Executable wrapper or path. The default uses the configured executable.
+        project : Hy8Project or None, optional
+            Parent project supplying metadata, units and the exit-loss option.
+        units : UnitSystem or None, optional
+            Standalone model input units. Defaults to SI when no project is supplied.
+        exit_loss_option : int or None, optional
+            Standalone exit-loss setting. Defaults to zero when no project is supplied.
+        workspace : Path or None, optional
+            Directory for run artifacts. If omitted, create a temporary workspace.
+        keep_files : bool, optional
+            Retain temporary artifacts and include the workspace path in the result.
+            A caller-supplied workspace is retained regardless of this flag.
+        roadway_overtopping : RoadwayOvertoppingPolicy, optional
+            Action on overtopping in any run. The default raises an exception.
+
+        Returns
+        -------
+        HydraulicsResult
+            Selected report row and computed discharge (m3/s) and elevation (m).
+
+        Raises
+        ------
+        ValueError
+            If the target headwater is NaN or a sampled report row is unusable.
+        FlowSearchError
+            If the report samples cannot establish or resolve an increasing bracket.
+        RoadwayOvertoppingError
+            If a run overtops the roadway and the policy is ERROR.
+
+        Notes
+        -----
+        The inverse search uses RST headwater elevations and a 0.01 m tolerance.
+        Rounded results can leave insufficient resolution to identify a discharge.
+        """
         from ..hydraulics import crossing_q_from_hw
 
         logger.info("Crossing {name} running q_from_hw for HW {headwater:.4f}", name=self.name, headwater=hw)
@@ -171,7 +246,57 @@ class CulvertCrossing(Validatable):
         keep_files: bool = False,
         roadway_overtopping: RoadwayOvertoppingPolicy = RoadwayOvertoppingPolicy.ERROR,
     ) -> HydraulicsResult:
-        """Run HY-8 to find the discharge that satisfies a headwater-to-diameter ratio (optionally seeding with q_hint)."""
+        """Find the discharge that produces a target headwater-to-diameter ratio.
+
+        Parameters
+        ----------
+        hw_d_ratio : float
+            Non-negative, dimensionless HW/D ratio.
+        q_hint : float or None, optional
+            Initial discharge estimate in project units (m3/s or ft3/s).
+        hy8 : Hy8Executable or Path or None, optional
+            Executable wrapper or path. The default uses the configured executable.
+        project : Hy8Project or None, optional
+            Parent project supplying metadata, units and the exit-loss option.
+        units : UnitSystem or None, optional
+            Standalone model input units. Defaults to SI when no project is supplied.
+        exit_loss_option : int or None, optional
+            Standalone exit-loss setting. Defaults to zero when no project is supplied.
+        workspace : Path or None, optional
+            Directory for run artifacts. If omitted, create a temporary workspace.
+        keep_files : bool, optional
+            Retain temporary artifacts and include the workspace path in the result.
+            A caller-supplied workspace is retained regardless of this flag.
+        roadway_overtopping : RoadwayOvertoppingPolicy, optional
+            Action on overtopping in any run. The default raises an exception.
+
+        Returns
+        -------
+        HydraulicsResult
+            Selected report row and computed discharge (m3/s) and elevation (m).
+
+        Raises
+        ------
+        ValueError
+            If the ratio is negative or NaN, or a crossing has no barrels,
+            mixed barrel shapes or a non-positive characteristic dimension. This
+            also covers unusable sampled report rows.
+        NotImplementedError
+            If the reference barrel is not circular, box or elliptical.
+        FlowSearchError
+            If the report samples cannot establish or resolve an increasing bracket.
+        RoadwayOvertoppingError
+            If a run overtops the roadway and the policy is ERROR.
+
+        Notes
+        -----
+        The target is the first barrel inlet invert plus the ratio times its
+        characteristic dimension: span for circular barrels and rise for box
+        or elliptical barrels. The inverse search then uses the target elevation.
+
+        The inverse search uses RST headwater elevations and a 0.01 m tolerance.
+        Rounded results can leave insufficient resolution to identify a discharge.
+        """
         from ..hydraulics import crossing_q_for_hwd
 
         logger.info("Crossing {name} running q_for_hwd for ratio {ratio:.4f}", name=self.name, ratio=hw_d_ratio)

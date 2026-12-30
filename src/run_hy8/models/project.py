@@ -99,7 +99,35 @@ class Hy8Project(Validatable):
         keep_files: bool = False,
         roadway_overtopping: RoadwayOvertoppingPolicy = RoadwayOvertoppingPolicy.ERROR,
     ) -> OrderedDict[str, HydraulicsResult]:
-        """Return per-crossing headwater elevations by running HY-8 for the specified discharge."""
+        """Compute headwater for a specified discharge.
+
+        Parameters
+        ----------
+        q : float
+            Requested total crossing discharge in project units (m3/s or ft3/s).
+        hy8 : Hy8Executable or Path or None, optional
+            Executable wrapper or path. The default uses the configured executable.
+        workspace : Path or None, optional
+            Directory for run artifacts. If omitted, create a temporary workspace.
+        keep_files : bool, optional
+            Retain temporary artifacts and include the workspace path in the result.
+            A caller-supplied workspace is retained regardless of this flag.
+        roadway_overtopping : RoadwayOvertoppingPolicy, optional
+            Action on overtopping in any run. The default raises an exception.
+
+        Returns
+        -------
+        OrderedDict[str, HydraulicsResult]
+            Results in project crossing order, keyed by name with duplicate
+            names disambiguated by suffixes. Computed values use SI units.
+
+        Raises
+        ------
+        ValueError
+            If the report has no unique discharge match or its headwater is non-finite.
+        RoadwayOvertoppingError
+            If a run overtops the roadway and the policy is ERROR.
+        """
         from ..hydraulics import project_hw_from_q
 
         logger.info(
@@ -130,7 +158,44 @@ class Hy8Project(Validatable):
         keep_files: bool = False,
         roadway_overtopping: RoadwayOvertoppingPolicy = RoadwayOvertoppingPolicy.ERROR,
     ) -> OrderedDict[str, HydraulicsResult]:
-        """Return per-crossing discharges for a requested headwater."""
+        """Find the discharge that produces a target headwater elevation.
+
+        Parameters
+        ----------
+        hw : float
+            Target headwater elevation in project units (m or ft).
+        q_hint : float or None, optional
+            Initial discharge estimate in project units (m3/s or ft3/s).
+        hy8 : Hy8Executable or Path or None, optional
+            Executable wrapper or path. The default uses the configured executable.
+        workspace : Path or None, optional
+            Directory for run artifacts. If omitted, create a temporary workspace.
+        keep_files : bool, optional
+            Retain temporary artifacts and include the workspace path in the result.
+            A caller-supplied workspace is retained regardless of this flag.
+        roadway_overtopping : RoadwayOvertoppingPolicy, optional
+            Action on overtopping in any run. The default raises an exception.
+
+        Returns
+        -------
+        OrderedDict[str, HydraulicsResult]
+            Results in project crossing order, keyed by name with duplicate
+            names disambiguated by suffixes. Computed values use SI units.
+
+        Raises
+        ------
+        ValueError
+            If the target headwater is NaN or a sampled report row is unusable.
+        FlowSearchError
+            If the report samples cannot establish or resolve an increasing bracket.
+        RoadwayOvertoppingError
+            If a run overtops the roadway and the policy is ERROR.
+
+        Notes
+        -----
+        The inverse search uses RST headwater elevations and a 0.01 m tolerance.
+        Rounded results can leave insufficient resolution to identify a discharge.
+        """
         from ..hydraulics import project_q_from_hw
 
         logger.info(
@@ -164,7 +229,52 @@ class Hy8Project(Validatable):
         keep_files: bool = False,
         roadway_overtopping: RoadwayOvertoppingPolicy = RoadwayOvertoppingPolicy.ERROR,
     ) -> OrderedDict[str, HydraulicsResult]:
-        """Return per-crossing discharges for a headwater-to-diameter ratio (optionally seeded by q_hint)."""
+        """Find the discharge that produces a target headwater-to-diameter ratio.
+
+        Parameters
+        ----------
+        hw_d_ratio : float
+            Non-negative, dimensionless HW/D ratio.
+        q_hint : float or None, optional
+            Initial discharge estimate in project units (m3/s or ft3/s).
+        hy8 : Hy8Executable or Path or None, optional
+            Executable wrapper or path. The default uses the configured executable.
+        workspace : Path or None, optional
+            Directory for run artifacts. If omitted, create a temporary workspace.
+        keep_files : bool, optional
+            Retain temporary artifacts and include the workspace path in the result.
+            A caller-supplied workspace is retained regardless of this flag.
+        roadway_overtopping : RoadwayOvertoppingPolicy, optional
+            Action on overtopping in any run. The default raises an exception.
+
+        Returns
+        -------
+        OrderedDict[str, HydraulicsResult]
+            Results in project crossing order, keyed by name with duplicate
+            names disambiguated by suffixes. Computed values use SI units.
+
+        Raises
+        ------
+        ValueError
+            If the ratio is negative or NaN, or a crossing has no barrels,
+            mixed barrel shapes or a non-positive characteristic dimension. This
+            also covers unusable sampled report rows.
+        NotImplementedError
+            If the reference barrel is not circular, box or elliptical.
+        FlowSearchError
+            If the report samples cannot establish or resolve an increasing bracket.
+        RoadwayOvertoppingError
+            If a run overtops the roadway and the policy is ERROR.
+
+        Notes
+        -----
+        The target is the first barrel inlet invert plus the ratio times its
+        characteristic dimension: span for circular barrels and rise for box
+        or elliptical barrels. The inverse search then uses the target elevation.
+
+        The inverse search uses RST headwater elevations and a 0.01 m tolerance.
+        Rounded results can leave insufficient resolution to identify a discharge.
+        """
         from ..hydraulics import project_q_for_hwd
 
         logger.info(

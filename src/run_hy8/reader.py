@@ -37,14 +37,28 @@ if TYPE_CHECKING:
 
 
 def load_project_from_hy8(path: Path, *, preserve_display_units: bool = False) -> Hy8Project:
-    """Read a .hy8 file from disk and convert it into a normalized SI model.
+    """Read a supported HY-8 project file into a normalized SI model.
 
-    Args:
-        path: The path to the .hy8 file.
-        preserve_display_units: Retain a declared UNITS display flag independently
-            of SI inputs. The default ignores it (legacy behaviour). When enabled,
-            invalid or duplicate declarations are rejected, and a missing flag
-            leaves the project display override unset.
+    Parameters
+    ----------
+    path : Path
+        Path to the .hy8 file.
+    preserve_display_units : bool, optional
+        Retain the declared UNITS display flag. By default the reader ignores
+        it. If the flag is absent, the display override remains unset.
+
+    Returns
+    -------
+    Hy8Project
+        Project with lengths in metres and discharges in m3/s in either display mode.
+
+    Raises
+    ------
+    OSError
+        If the file cannot be read.
+    ValueError
+        If the project is malformed or truncated, including invalid or duplicate
+        display declarations when preserve_display_units is enabled.
     """
     parser: _Hy8Parser = _Hy8Parser.from_path(path=path)
     try:
@@ -502,10 +516,19 @@ class _Hy8Parser:
 
 
 def culvert_dataframe(project: Hy8Project) -> pd.DataFrame:
-    """Return a pandas DataFrame describing every culvert barrel in a project.
+    """Tabulate the culvert barrels in a project.
 
-    Args:
-        project: The Hy8Project to convert.
+    Parameters
+    ----------
+    project : Hy8Project
+        Project containing the crossings and barrels to tabulate.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per barrel, with geometry in the input model units. A nonempty
+        table is sorted and indexed by crossing and culvert name. Enum fields
+        include a separate display-label column with a _name suffix.
     """
     # This function requires pandas, which is an optional dependency.
     # in python 3.15, add this as lazy loading?

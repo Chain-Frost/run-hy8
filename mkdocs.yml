@@ -8,6 +8,7 @@ plugins:
       handlers:
         python:
           options:
+            docstring_style: google
             show_root_heading: true
 nav:
   - Home: index.md
