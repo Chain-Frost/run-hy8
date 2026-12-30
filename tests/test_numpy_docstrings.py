@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import doctest
+import inspect
 import re
 from dataclasses import fields
 from pathlib import Path
@@ -68,15 +69,16 @@ def test_numpy_docstring(name: str) -> None:
     ("old", "new", "expected"),
     [
         ("path : Path", "other : Path", {"PR01", "PR02"}),
-        ("Returns\n    -------", "Outcomes\n    --------", {"GL06", "RT01"}),
+        ("Returns\n-------", "Outcomes\n--------", {"GL06", "RT01"}),
     ],
 )
 def test_validator_rejects_malformed_public_docstrings(
     monkeypatch: pytest.MonkeyPatch, old: str, new: str, expected: set[str]
 ) -> None:
     assert parse_rst.__doc__ is not None
-    assert old in parse_rst.__doc__
-    monkeypatch.setattr(parse_rst, "__doc__", parse_rst.__doc__.replace(old, new))
+    docstring = inspect.cleandoc(parse_rst.__doc__)
+    assert old in docstring
+    monkeypatch.setattr(parse_rst, "__doc__", docstring.replace(old, new))
     if "GL06" in expected:
         with pytest.warns(UserWarning, match="Unknown section Outcomes"):
             problems = findings("run_hy8.results.parse_rst")
