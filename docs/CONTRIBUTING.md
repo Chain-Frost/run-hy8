@@ -78,7 +78,7 @@ project and report readers use NumPy sections. Document input and output units,
 report resolution and failure behavior where they apply. The API reference
 selects the NumPy parser for those objects. Other objects use the Google parser.
 
-With the development dependencies installed, run the scoped numpydoc checks,
-validator controls and offline report example with
+With the development dependencies installed, run the 22 scoped numpydoc rules,
+missing and malformed docstring controls, and the offline report example with
 `python -m pytest tests/test_numpy_docstrings.py`. Run
 `python -m mkdocs build --strict --clean` to verify the API reference renders.

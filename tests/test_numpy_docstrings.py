@@ -29,7 +29,8 @@ PILOT = (
 )
 CHECKS = {
     "GL06",
-    "GL07",  # Recognized and ordered NumPy sections.
+    "GL07",
+    "GL08",  # Present docstrings with recognized and ordered NumPy sections.
     "PR01",
     "PR02",
     "PR03",
@@ -84,10 +85,15 @@ def test_validator_rejects_malformed_public_docstrings(
     assert expected <= {code for code, _ in problems}
 
 
+def test_validator_rejects_an_absent_docstring(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(parse_rst, "__doc__", None)
+    assert {code for code, _ in findings("run_hy8.results.parse_rst")} == {"GL08"}
+
+
 def test_result_documents_all_attributes() -> None:
     docscrape = pytest.importorskip("numpydoc.docscrape")
     # This dataclass documents its constructor fields under Attributes.
-    assert not {code for code, _ in findings(RESULT_TYPE)} & {"GL06", "GL07"}
+    assert not {code for code, _ in findings(RESULT_TYPE)} & {"GL06", "GL07", "GL08"}
     attributes = docscrape.get_doc_object(HydraulicsResult)["Attributes"]
     assert [attribute.name for attribute in attributes] == [field.name for field in fields(HydraulicsResult)]
     assert all(attribute.type and attribute.desc for attribute in attributes)
