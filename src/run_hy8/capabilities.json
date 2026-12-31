@@ -38,5 +38,43 @@
         ]
       }
     }
+  },
+  {
+    "id": "hy8.read_rst_report",
+    "module": "run_hy8",
+    "function": "parse_rst_with_units",
+    "title": "Read an HY-8 summary report with unit evidence",
+    "keywords": [
+      "HY-8 results",
+      "RST report",
+      "reported discharge",
+      "headwater elevation",
+      "report precision",
+      "report unit conversion"
+    ],
+    "inputs": {
+      "path": "Path to an existing HY-8 v8-format .rst summary report. The example writes a synthetic report to a temporary directory."
+    },
+    "result": {
+      "data": "Result series keyed by crossing name, including discharge in m³/s and headwater elevation in m.",
+      "unit_evidence": "Per-field records of declared units, applied factor, effective units and source label. Legacy unlabelled fields keep declared units unknown.",
+      "format_contract": "Supported report format. It does not identify the original executable version.",
+      "diagnostics": "Hy8Results.require_flow matches one reported flow in SI using report precision and raises ValueError for an absent or ambiguous match or non-finite headwater."
+    },
+    "limits": "Inspect declared units, report provenance and missing fields. Matching an output row does not interpolate a curve or check whether a hydraulic calculation is valid. This is offline report parsing.",
+    "example": "from math import isclose\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory\n\nfrom run_hy8 import Hy8Results, parse_rst_with_units\n\nwith TemporaryDirectory() as directory:\n    path = Path(directory) / \"synthetic.rst\"\n    path.write_text(\n        \"Dialog: Summary of Flows at Crossing - Demo\\n\"\n        \"Total Discharge (cfs), 10.00, 20.00\\n\"\n        \"Headwater Elevation (ft), 12.00, 15.00\\n\",\n        encoding=\"utf-8\",\n    )\n    report = parse_rst_with_units(path)\n\nresults = Hy8Results(report.data[\"Demo\"])\nrow = results.require_flow(0.28316846592)\nassert isclose(row.flow, 0.28316846592)\nassert isclose(row.headwater_elevation, 3.6576)\nunits = {entry.field: entry for entry in report.unit_evidence}\nassert (units[\"flow\"].declared_unit, units[\"flow\"].effective_unit) == (\"cfs\", \"m3/s\")\nassert (units[\"headwater\"].declared_unit, units[\"headwater\"].effective_unit) == (\"ft\", \"m\")\nassert units[\"flow\"].basis == \"declared\"\n",
+    "expected": "The 10.00 cfs report row matches about 0.283168 m³/s and gives headwater of 3.6576 m. Source cfs and ft labels remain available alongside effective SI units.",
+    "requires": [],
+    "native": false,
+    "qualification": {
+      "numerical_regression": {
+        "status": "supported",
+        "scope": "Released parser tests cover equivalent SI and English values, declared and unlabelled unit fields, and rejection of ambiguous discharge matches and non-finite headwater.",
+        "references": [
+          "https://github.com/Chain-Frost/run-hy8/blob/3757cd203f1c50a20d66200ff9c0b757ae3fa56a/tests/test_report_unit_evidence.py",
+          "https://github.com/Chain-Frost/run-hy8/blob/3757cd203f1c50a20d66200ff9c0b757ae3fa56a/tests/test_results.py"
+        ]
+      }
+    }
   }
 ]
