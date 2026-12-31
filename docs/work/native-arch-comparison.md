@@ -43,7 +43,7 @@ basis for the independent comparison.
 
 ## Additional diagnostic selections
 
-The expanded plan has 32 selections and 96 flow points including the ten above.
+The expanded plan has 42 selections and 126 flow points including the ten above.
 Use a fresh directory for `--templates`. It creates the plan and unfilled
 case manifests and refuses to overwrite an existing directory. The following
 selections probe the concrete offset, box dimensions and ledge, duplicate or
@@ -75,11 +75,52 @@ subcategory. All row indices start at zero.
 | `pipe-sidepoint` | Pipe Arch, Steel or Aluminum | 1/3 | 7 |
 | `pipe-repeat` | Pipe Arch, Steel Structural Plate | 2/1 | 22 |
 | `pipe-area-excess` | Pipe Arch, Aluminum Structural Plate | 2/1 | 0 |
+| `al-box-21` | Metal Box, Corrugated Aluminum | 1/1 | 21 |
+| `al-box-26` | Metal Box, Corrugated Aluminum | 1/1 | 26 |
+| `steel-box-1` | Metal Box, Corrugated Steel | 1/1 | 1 |
+| `steel-box-8` | Metal Box, Corrugated Steel | 1/1 | 8 |
+| `steel-box-32` | Metal Box, Corrugated Steel | 1/1 | 32 |
+| `al-plate-7` | Pipe Arch, Aluminum Structural Plate | 1/1 | 7 |
+| `pipe-s1-11` | Pipe Arch, Steel or Aluminum | 1/1 | 11 |
+| `pipe-s3-9` | Pipe Arch, Steel or Aluminum | 1/3 | 9 |
+| `pipe-s3-10` | Pipe Arch, Steel or Aluminum | 1/3 | 10 |
+| `pipe-s3-11` | Pipe Arch, Steel or Aluminum | 1/3 | 11 |
 
 An empty or inconsistent offline profile is a reason to check the GUI.
 If the selection is unavailable, document it and leave it pending.
 Do not substitute another row or infer a reference from the fitted curves.
 Use the same `--case` selection when preparing and executing a subset.
+
+### Fixed-flow sensitivity targets
+
+The [offline sweep](https://github.com/Chain-Frost/ryan-culverts/blob/4f6aea02973d6ee64ba5e7966388051c82abda71/docs/research/arch_sensitivity.md)
+identified 18 changes in normal-flow capacity classification on 15 rows.
+The plan includes those discharges and the largest comparable normal-depth
+difference on each row, rounded to 0.001 m³/s. Record the actual GUI input
+precision and use the same flow for the independent reference. To investigate
+these specific assumptions use 1% slope and uniform Manning n of 0.024
+where supported. These are sensitivity inputs only. At a rounded threshold
+the section classification may change. Do not infer an expected HY-8 flow
+type or headwater from a normal-flow calculation. Leave any unsupported
+or overtopped comparison pending and retain the evidence.
+
+| Case | Capacity classification changed at discharge (m³/s) |
+| --- | --- |
+| `steel-open-rise` | 37.873, 41.166 |
+| `al-box-21` | 11.210 |
+| `al-box-26` | 13.638 |
+| `aluminum-box-rise` | 75.146 |
+| `steel-box-small` | 3.770 |
+| `steel-box-1` | 5.980 |
+| `steel-box-8` | 4.316 |
+| `steel-box-32` | 6.271 |
+| `al-plate-7` | 11.570, 12.576 |
+| `pipe-repeat` | 89.616, 94.097 |
+| `pipe-s1-11` | 6.127 |
+| `pipe-sidepoint` | 12.965 |
+| `pipe-s3-9` | 17.480 |
+| `pipe-s3-10` | 20.030 |
+| `pipe-s3-11` | 22.852 |
 
 ## Capture the GUI project and independent reference
 

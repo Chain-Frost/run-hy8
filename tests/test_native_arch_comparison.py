@@ -281,11 +281,13 @@ def test_refuses_wrong_executable_version_before_analysis(tmp_path: Path, seed: 
 
 def test_diagnostic_matrix_covers_distinct_profiles_without_replacing_evidence(tmp_path: Path) -> None:
     plans = comparison.prepare()
-    assert len(plans) == len(comparison.CASES) == 32
+    assert len(plans) == len(comparison.CASES) == 42
     assert (
-        len({(item["inputs"]["table_path"], item["inputs"]["row_index_zero_based"]) for item in plans.values()}) == 32
+        len({(item["inputs"]["table_path"], item["inputs"]["row_index_zero_based"]) for item in plans.values()}) == 42
     )
-    assert sum(len(item["inputs"]["flows_m3_s"]) for item in plans.values()) == 96
+    assert sum(len(item["inputs"]["flows_m3_s"]) for item in plans.values()) == 126
+    assert plans["pipe-repeat"]["inputs"]["flows_m3_s"] == [85.135, 89.616, 94.097]
+    assert plans["steel-open-rise"]["inputs"]["flows_m3_s"] == [34.58, 37.873, 41.166]
     first = plans["concrete-48-low"]["nominal_dimensions_m"]
     second = plans["concrete-48-plus6"]["nominal_dimensions_m"]
     assert second["rise"] - first["rise"] == pytest.approx(0.1524)
