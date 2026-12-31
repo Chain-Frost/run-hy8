@@ -277,3 +277,26 @@ def test_refuses_wrong_executable_version_before_analysis(tmp_path: Path, seed: 
         comparison.run({case_id: seed}, tmp_path / "evidence", output, executor, exe_version="8.0.1.1")
     assert executor.calls == []
     assert not output.exists()
+
+
+def test_diagnostic_matrix_covers_distinct_profiles_without_replacing_evidence(tmp_path: Path) -> None:
+    plans = comparison.prepare()
+    assert len(plans) == len(comparison.CASES) == 32
+    assert (
+        len({(item["inputs"]["table_path"], item["inputs"]["row_index_zero_based"]) for item in plans.values()}) == 32
+    )
+    assert sum(len(item["inputs"]["flows_m3_s"]) for item in plans.values()) == 96
+    first = plans["concrete-48-low"]["nominal_dimensions_m"]
+    second = plans["concrete-48-plus6"]["nominal_dimensions_m"]
+    assert second["rise"] - first["rise"] == pytest.approx(0.1524)
+    assert "missing_geometry" in plans["aluminum-open-empty"]["sampled_geometry_flags"]
+    assert "repeated_x" in plans["pipe-repeat"]["sampled_geometry_flags"]
+    destination = tmp_path / "evidence"
+    comparison.write_templates(plans, destination)
+    assert json.loads((destination / "arch-plan.json").read_text(encoding="utf-8")) == plans
+    for case_id, plan in plans.items():
+        assert (
+            json.loads((destination / case_id / "case.json").read_text(encoding="utf-8")) == plan["manifest_template"]
+        )
+    with pytest.raises(FileExistsError):
+        comparison.write_templates(plans, destination)

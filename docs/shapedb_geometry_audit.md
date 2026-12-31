@@ -1,5 +1,7 @@
 # HY-8 ShapeDB arch and metal box geometry audit
 
+See the [row register](arch_register.md) for the interpolation and dimensional investigations.
+
 The HY-8 8.0.1.2 ShapeDB contains sampled geometry for 1,014 catalogue rows
 across six candidate families. The lossless
 [ShapeDB export](https://github.com/Chain-Frost/run-hy8/tree/main/reference_docs/catalogue) identifies the

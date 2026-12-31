@@ -61,6 +61,28 @@ CASES = (
     Case("high-profile-20-ft-bottom", "High-Profile Arch", "Corrugated Steel", 5, (1.0, 3.0, 5.0)),
     Case("low-profile-arch", "Low-Profile Arch", "Corrugated Steel", 0, (1.0, 3.0, 5.0)),
     Case("metal-box", "Metal Box", "Corrugated Aluminum", 0, (0.5, 1.0, 2.0)),
+    Case("concrete-48-low", "Concrete Open-Bottom Arch", "Concrete", 0, (2.0, 10.0, 30.0), category=11),
+    Case("concrete-48-plus6", "Concrete Open-Bottom Arch", "Concrete", 2, (2.0, 10.0, 30.0), category=11),
+    Case("concrete-54", "Concrete Open-Bottom Arch", "Concrete", 11, (2.0, 10.0, 30.0), category=12),
+    Case("concrete-60", "Concrete Open-Bottom Arch", "Concrete", 22, (2.0, 10.0, 30.0), category=13),
+    Case("steel-box-small", "Metal Box", "Corrugated Steel", 0, (0.2, 1.0, 2.0)),
+    Case("steel-box-large", "Metal Box", "Corrugated Steel", 135, (1.0, 5.0, 20.0)),
+    Case("aluminum-box-rise", "Metal Box", "Corrugated Aluminum", 72, (1.0, 5.0, 10.0)),
+    Case("aluminum-box-ledge", "Metal Box", "Corrugated Aluminum", 83, (1.0, 5.0, 10.0)),
+    Case("steel-open-rise", "Arch, Open Bottom", "Corrugated Steel", 39, (1.0, 5.0, 10.0)),
+    Case("steel-open-second", "Arch, Open Bottom", "Corrugated Steel", 42, (1.0, 5.0, 10.0)),
+    Case("aluminum-open-second", "Arch, Open Bottom", "Corrugated Aluminum", 42, (1.0, 5.0, 10.0)),
+    Case("aluminum-open-empty", "Arch, Open Bottom", "Corrugated Aluminum", 39, (1.0, 5.0, 10.0)),
+    Case("steel-open-rounding", "Arch, Open Bottom", "Corrugated Steel", 0, (0.05, 0.1, 0.3)),
+    Case("low-profile-ends", "Low-Profile Arch", "Corrugated Steel", 21, (1.0, 5.0, 20.0)),
+    Case("high-profile-mirror", "High-Profile Arch", "Corrugated Aluminum", 3, (1.0, 3.0, 5.0)),
+    Case("high-profile-base-steel", "High-Profile Arch", "Corrugated Steel", 18, (1.0, 5.0, 20.0)),
+    Case("high-profile-base-aluminum", "High-Profile Arch", "Corrugated Aluminum", 18, (1.0, 5.0, 20.0)),
+    Case("pipe-domain", "Pipe Arch", "Steel or Aluminum", 0, (0.03, 0.06, 0.1)),
+    Case("pipe-backtrack", "Pipe Arch", "Steel or Aluminum", 1, (0.03, 0.06, 0.1)),
+    Case("pipe-sidepoint", "Pipe Arch", "Steel or Aluminum", 7, (0.5, 1.0, 2.0), subcategory=3),
+    Case("pipe-repeat", "Pipe Arch", "Steel Structural Plate", 22, (1.0, 3.0, 5.0), category=2),
+    Case("pipe-area-excess", "Pipe Arch", "Aluminum Structural Plate", 0, (0.5, 1.0, 2.0), category=2),
 )
 
 
@@ -413,10 +435,21 @@ def run(plans: dict[str, dict], evidence: Path, output: Path, exe: Executor, *, 
     return int(any(report["status"] != "matched" for report in batches.values()))
 
 
+def write_templates(plans: dict[str, dict], destination: Path) -> None:
+    """Create a fresh evidence tree. Never replace an existing review or project."""
+    destination.mkdir(parents=True, exist_ok=False)
+    (destination / "arch-plan.json").write_text(_json_text(plans), encoding="utf-8")
+    for case_id, plan in plans.items():
+        folder = destination / case_id
+        folder.mkdir()
+        (folder / "case.json").write_text(_json_text(plan["manifest_template"]), encoding="utf-8")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     command = parser.add_subparsers(dest="mode", required=True)
     dry_run = command.add_parser("prepare", help="Print the pinned case plan and evidence templates as JSON.")
+    dry_run.add_argument("--templates", type=Path, help="Create a new evidence directory with blank manifests.")
     execute = command.add_parser("run", help="Compare fresh Windows HY-8 results with reviewed reference evidence.")
     for subparser in (dry_run, execute):
         subparser.add_argument("--case", action="append", choices=[case.case_id for case in CASES])
@@ -428,6 +461,8 @@ def main() -> int:
     args = parser.parse_args()
     plans = prepare(tuple(case for case in CASES if not args.case or case.case_id in args.case))
     if args.mode == "prepare":
+        if args.templates:
+            write_templates(plans, args.templates)
         print(_json_text(plans), end="")
         return 0
     try:

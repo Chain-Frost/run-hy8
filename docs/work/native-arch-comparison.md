@@ -1,6 +1,6 @@
 # Windows native HY-8 comparison for arches and metal boxes
 
-ARC-09 covers future comparison using GUI-saved projects in HY-8 8.0.1.2.
+ARC-09 and ARC-19 cover future comparison using GUI-saved projects in HY-8 8.0.1.2.
 The checked-in tests use synthetic evidence. Native runs and independent
 hydraulic comparisons remain pending.
 
@@ -12,7 +12,7 @@ the plan. PowerShell 7 writes the redirected JSON as UTF-8 by default.
 ```powershell
 python -m pip install -e ".[dev]"
 python -m pytest -q tests/test_native_arch_comparison.py
-python scripts/compare_native_arch_cases.py prepare > arch-plan.json
+python scripts/compare_native_arch_cases.py prepare --templates .\evidence > arch-plan.json
 ```
 
 The prepare command works without Windows or a local HY-8 installation. It
@@ -40,6 +40,46 @@ high-profile rows have the same whole-foot max span and rise fields.
 The companion inch fields distinguish their actual selections. Keep any
 sampled geometry findings in the review and describe a defensible geometry
 basis for the independent comparison.
+
+## Additional diagnostic selections
+
+The expanded plan has 32 selections and 96 flow points including the ten above.
+Use a fresh directory for `--templates`. It creates the plan and unfilled
+case manifests and refuses to overwrite an existing directory. The following
+selections probe the concrete offset, box dimensions and ledge, duplicate or
+missing open-bottom samples, arch endpoints and pipe tangency problems
+in the [register](../arch_register.md). C and S identify category and
+subcategory. All row indices start at zero.
+
+| Case ID | Shape and material | C/S | Row |
+| --- | --- | --- | ---: |
+| `concrete-48-low` | Concrete Open-Bottom Arch, Concrete | 11/1 | 0 |
+| `concrete-48-plus6` | Concrete Open-Bottom Arch, Concrete | 11/1 | 2 |
+| `concrete-54` | Concrete Open-Bottom Arch, Concrete | 12/1 | 11 |
+| `concrete-60` | Concrete Open-Bottom Arch, Concrete | 13/1 | 22 |
+| `steel-box-small` | Metal Box, Corrugated Steel | 1/1 | 0 |
+| `steel-box-large` | Metal Box, Corrugated Steel | 1/1 | 135 |
+| `aluminum-box-rise` | Metal Box, Corrugated Aluminum | 1/1 | 72 |
+| `aluminum-box-ledge` | Metal Box, Corrugated Aluminum | 1/1 | 83 |
+| `steel-open-rise` | Arch, Open Bottom, Corrugated Steel | 1/1 | 39 |
+| `steel-open-second` | Arch, Open Bottom, Corrugated Steel | 1/1 | 42 |
+| `aluminum-open-second` | Arch, Open Bottom, Corrugated Aluminum | 1/1 | 42 |
+| `aluminum-open-empty` | Arch, Open Bottom, Corrugated Aluminum | 1/1 | 39 |
+| `steel-open-rounding` | Arch, Open Bottom, Corrugated Steel | 1/1 | 0 |
+| `low-profile-ends` | Low-Profile Arch, Corrugated Steel | 1/1 | 21 |
+| `high-profile-mirror` | High-Profile Arch, Corrugated Aluminum | 1/1 | 3 |
+| `high-profile-base-steel` | High-Profile Arch, Corrugated Steel | 1/1 | 18 |
+| `high-profile-base-aluminum` | High-Profile Arch, Corrugated Aluminum | 1/1 | 18 |
+| `pipe-domain` | Pipe Arch, Steel or Aluminum | 1/1 | 0 |
+| `pipe-backtrack` | Pipe Arch, Steel or Aluminum | 1/1 | 1 |
+| `pipe-sidepoint` | Pipe Arch, Steel or Aluminum | 1/3 | 7 |
+| `pipe-repeat` | Pipe Arch, Steel Structural Plate | 2/1 | 22 |
+| `pipe-area-excess` | Pipe Arch, Aluminum Structural Plate | 2/1 | 0 |
+
+An empty or inconsistent offline profile is a reason to check the GUI.
+If the selection is unavailable, document it and leave it pending.
+Do not substitute another row or infer a reference from the fitted curves.
+Use the same `--case` selection when preparing and executing a subset.
 
 ## Capture the GUI project and independent reference
 
@@ -69,7 +109,7 @@ basis for the independent comparison.
    headwater. Results from the candidate execution cannot serve as its
    independent reference. Leave cases pending if comparable reference
    evidence is unavailable.
-4. Copy each case's `manifest_template` to
+4. If you did not use `--templates`, copy each case's `manifest_template` to
    `<evidence>/<case-id>/case.json` as UTF-8 JSON. Keep the plan's prescribed
    input fields, fill the GUI and reference provenance fields, and provide
    the exact reviewed settings in both `inputs` objects. For example,
