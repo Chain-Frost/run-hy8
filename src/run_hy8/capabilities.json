@@ -1,0 +1,42 @@
+[
+  {
+    "id": "hy8.read_project",
+    "module": "run_hy8",
+    "function": "load_project_from_hy8",
+    "title": "Read an HY-8 project offline",
+    "keywords": [
+      "HY8 project",
+      "read HY-8 file",
+      "parse hy8 project",
+      "crossing inventory",
+      "project input cards",
+      "SI units",
+      "culvert barrel"
+    ],
+    "inputs": {
+      "path": "Local pathlib.Path to a supported HY-8 .hy8 project file.",
+      "preserve_display_units": "Optional boolean to retain the declared display flag. When false, display_units remains unset."
+    },
+    "result": {
+      "project": "Hy8Project with crossings, culvert barrels, roadway, tailwater and flow definitions in SI. Lengths and elevations are in metres and flow is in m³/s.",
+      "display_units": "Optional display preference independently retained when requested. It does not change model units.",
+      "diagnostics": "Reading can raise OSError or ValueError. project.validate() reports model validation issues as strings."
+    },
+    "limits": "Reads supported project input cards without launching HY-8. The parser does not calculate headwater, interpret result reports or establish support for every native shape or inlet configuration. Review model validation and check the intended native workflow separately.",
+    "example": "from importlib.resources import as_file, files\nfrom math import isclose\n\nfrom run_hy8 import UnitSystem, load_project_from_hy8\n\nfixture = files(\"run_hy8\").joinpath(\"example_crossings.hy8\")\nwith as_file(fixture) as path:\n    project = load_project_from_hy8(path, preserve_display_units=True)\n\nassert project.units is UnitSystem.SI\nassert project.display_units is UnitSystem.SI\nassert not project.validate()\nassert len(project.crossings) == 7\ncrossing = project.crossings[0]\nassert crossing.name == \"HDPE 900x11\"\nassert isclose(crossing.culverts[0].span, 0.9, abs_tol=1e-6)\nfor actual, expected in zip(crossing.flow.sequence(), (8.0, 9.0, 10.0), strict=True):\n    assert isclose(actual, expected, abs_tol=1e-6)\n",
+    "expected": "The released fixture yields seven crossings. The first is HDPE 900x11, with a 0.9 m barrel span and flows of 8, 9 and 10 m³/s.",
+    "requires": [],
+    "native": false,
+    "qualification": {
+      "numerical_regression": {
+        "status": "supported",
+        "scope": "Offline fixture replay and card rejection tests verify supported input decoding, SI conversion, and display flag handling in the released reader.",
+        "references": [
+          "https://github.com/Chain-Frost/run-hy8/blob/32d7edc77a044d376349351b8fcb74a231756a36/tests/example_crossings.hy8",
+          "https://github.com/Chain-Frost/run-hy8/blob/32d7edc77a044d376349351b8fcb74a231756a36/tests/test_reader.py",
+          "https://github.com/Chain-Frost/run-hy8/blob/32d7edc77a044d376349351b8fcb74a231756a36/tests/test_display_units.py"
+        ]
+      }
+    }
+  }
+]

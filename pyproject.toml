@@ -37,7 +37,7 @@ dev = ["build", "pandas-stubs", "pyright", "ruff==0.16.6", "pytest", "pytest-cov
 where = ["src"]
 
 [tool.setuptools.package-data]
-run_hy8 = ["py.typed", "_arch_box_catalogue.csv", "_pipe_arch_catalogue.csv"]
+run_hy8 = ["py.typed", "capabilities.json", "example_crossings.hy8", "_arch_box_catalogue.csv", "_pipe_arch_catalogue.csv"]
 
 [tool.pyright]
 include = ["src/run_hy8"]

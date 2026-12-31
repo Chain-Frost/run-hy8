@@ -11,7 +11,7 @@ from pathlib import Path
 from verify_wheel import PROJECT_ROOT, verify_wheel
 
 SMOKE_CODE = """
-import importlib.metadata, importlib.resources, pathlib, sys
+import importlib.metadata, importlib.resources, json, pathlib, sys
 root = pathlib.Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(root))
 import run_hy8
@@ -30,6 +30,9 @@ if len(run_hy8.arch_box_catalogue_for(
     raise RuntimeError('Missing concrete open-bottom arch catalogue entries')
 for name in run_hy8.__all__:
     getattr(run_hy8, name)
+manifest = importlib.resources.files("run_hy8").joinpath("capabilities.json")
+for entry in json.loads(manifest.read_text(encoding="utf-8")):
+    exec(compile(entry["example"], entry["id"], "exec"), {})
 print('Installed-wheel smoke test passed')
 """
 
