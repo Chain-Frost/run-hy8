@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,12 +23,33 @@ def generate() -> None:
         msg = "Unexpected size export. Review source units, fields and provenance before regenerating."
         raise ValueError(msg)
     rows = list(csv.DictReader(io.StringIO(source)))
+    raw = SOURCE.with_name("shape_catalogue.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "8358ae3a5ef6d14fef95625107bacfdeb3112a59152b0d4e4a186db23a7ab6df":
+        msg = "Unexpected ShapeDB node export. Review secondary dimensions."
+        raise ValueError(msg)
+    nodes = json.loads(raw)["nodes"]
+    # The named size export omits secondary inch components.
+    dimensions = ("Span 2", "Rise 2", "Max Span 2", "Bottom Span 2")
+    for row in rows:
+        for field in dimensions:
+            key = f"{row['table_path']}/Parameters/{field}"
+            if key + "/Data" in nodes:
+                if nodes[key + "/English Units"]["values"] != ["in"]:
+                    msg = f"Expected an inch component for {key}"
+                    raise ValueError(msg)
+                row[field] = nodes[key + "/Data"]["values"][int(row["row_index_zero_based"])]
     for filename, prefixes, fields in (
         ("_pipe_arch_catalogue.csv", ("/Pipe Arch/",), (*COMMON, "Mannings n", "Br", "Tr", "Cr", "B")),
         (
             "_arch_box_catalogue.csv",
-            ("/Concrete Open-Bottom Arch/", "/High-Profile Arch/", "/Low-Profile Arch/", "/Metal Box/"),
-            (*COMMON, "Span To Rise", "Notes", "Max Span", "Bottom Span"),
+            (
+                "/Arch, Open Bottom/",
+                "/Concrete Open-Bottom Arch/",
+                "/High-Profile Arch/",
+                "/Low-Profile Arch/",
+                "/Metal Box/",
+            ),
+            (*COMMON, "Span To Rise", "Notes", "Max Span", "Bottom Span", *dimensions),
         ),
     ):
         with (PACKAGE / filename).open("w", encoding="utf-8", newline="") as output:

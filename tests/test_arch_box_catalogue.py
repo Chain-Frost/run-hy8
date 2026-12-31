@@ -47,40 +47,53 @@ def test_arch_box_rows_match_pinned_shape_db_tables() -> None:
                 assert size.notes == (
                     row["Notes"] if shape is ArchBoxCatalogueShape.CONCRETE_OPEN_BOTTOM_ARCH else None
                 )
-    assert seen == 666
+                for name, component, total in (
+                    ("Span", size.span_in, size.span_m),
+                    ("Max Span", size.max_span_in, size.max_span_m),
+                    ("Bottom Span", size.bottom_span_in, size.bottom_span_m),
+                    ("Rise", size.rise_in, size.rise_m),
+                ):
+                    node = extraction["nodes"].get(f"{size.table_path}/Parameters/{name} 2/Data")
+                    inches = node["values"][size.row_index_zero_based] if node else None
+                    assert component == inches
+                    if row[name]:
+                        assert total == pytest.approx((12 * float(row[name]) + (inches or 0)) * 0.0254)
+                    else:
+                        assert total is None
+    assert seen == 788
 
 
 def test_high_profile_matches_can_be_filtered_by_bottom_span() -> None:
     matches = find_arch_box_catalogue_sizes(
         shape=ArchBoxCatalogueShape.HIGH_PROFILE_ARCH,
         material=ArchBoxCatalogueMaterial.CORRUGATED_STEEL,
-        max_span_m=6.7056,
-        rise_m=4.2672,
+        max_span_m=6.9596,
+        rise_m=4.445,
     )
-    assert [row.row_index_zero_based for row in matches] == [3, 5]
-    assert [row.bottom_span_m for row in matches] == pytest.approx([5.7912, 6.096])
+    assert [row.row_index_zero_based for row in matches] == [3]
+    assert [row.bottom_span_m for row in matches] == pytest.approx([6.0452])
     assert matches[0].span_m is None
     assert matches[0].area_m2 == pytest.approx(26.4773664)
 
     filtered = find_arch_box_catalogue_sizes(
         shape=ArchBoxCatalogueShape.HIGH_PROFILE_ARCH,
         material=ArchBoxCatalogueMaterial.CORRUGATED_STEEL,
-        max_span_m=6.7056,
-        rise_m=4.2672,
+        max_span_m=6.9596,
+        rise_m=4.445,
         bottom_span_m=6.096,
     )
-    assert filtered == matches[1:]
+    assert not filtered
 
 
-def test_low_profile_keeps_duplicates_with_identical_bottom_span() -> None:
+def test_low_profile_uses_all_three_inch_components() -> None:
     matches = find_arch_box_catalogue_sizes(
         shape=ArchBoxCatalogueShape.LOW_PROFILE_ARCH,
         material=ArchBoxCatalogueMaterial.CORRUGATED_ALUMINUM,
-        max_span_m=7.62,
-        rise_m=2.4384,
-        bottom_span_m=7.62,
+        max_span_m=6.1214,
+        rise_m=2.286,
+        bottom_span_m=6.0452,
     )
-    assert [row.area_ft2 for row in matches] == [169, 176]
+    assert [row.area_ft2 for row in matches] == [121]
 
 
 def test_concrete_keeps_stored_ratios_and_notes_across_tables() -> None:
@@ -90,20 +103,20 @@ def test_concrete_keeps_stored_ratios_and_notes_across_tables() -> None:
         span_m=12.8016,
         rise_m=3.048,
     )
-    assert len(matches) == 8
+    assert len(matches) == 2
     assert len({row.table_path for row in matches}) == 2
-    assert [row.span_to_rise_native for row in matches[:2]] == pytest.approx([4.2, 4.097561])
+    assert [row.span_to_rise_native for row in matches[:2]] == pytest.approx([4.2, 4.2])
     assert matches[0].notes == "The selected span to rise ratio is outside of the range tested."
 
 
-def test_metal_box_preserves_duplicates_and_applies_tolerance_per_dimension() -> None:
+def test_metal_box_uses_inches_and_applies_tolerance_per_dimension() -> None:
     arguments = {
         "shape": ArchBoxCatalogueShape.METAL_BOX,
         "material": ArchBoxCatalogueMaterial.CORRUGATED_STEEL,
     }
-    matches = find_arch_box_catalogue_sizes(span_m=3.048 + 1e-6, rise_m=0.9144 + 1e-6, **arguments)
-    assert [row.row_index_zero_based for row in matches] == [1, 9]
-    assert find_arch_box_catalogue_sizes(span_m=3.048 - 3e-6, rise_m=0.9144, **arguments) == ()
+    matches = find_arch_box_catalogue_sizes(span_m=3.0734 + 1e-6, rise_m=1.016 + 1e-6, **arguments)
+    assert [row.row_index_zero_based for row in matches] == [1]
+    assert find_arch_box_catalogue_sizes(span_m=3.0734 - 3e-6, rise_m=1.016, **arguments) == ()
     assert find_arch_box_catalogue_sizes(span_m=0.9144, rise_m=3.048, **arguments) == ()
 
 

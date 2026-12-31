@@ -63,6 +63,7 @@ from .results import (
     parse_rst,
     parse_rst_with_units,
 )
+from .shapedb_profiles import ShapeDBProfile, extract_shapedb_profiles
 from .type_helpers import (
     CulvertMaterial,
     CulvertShape,
@@ -125,6 +126,7 @@ __all__: list[str] = [
     "RoadwayProfile",
     "RoadwayShape",
     "RoadwaySurface",
+    "ShapeDBProfile",
     "SupportedInletConfiguration",
     "TailwaterDefinition",
     "TailwaterType",
@@ -132,6 +134,7 @@ __all__: list[str] = [
     "arch_box_catalogue_for",
     "check_roadway_overtopping",
     "culvert_dataframe",
+    "extract_shapedb_profiles",
     "field_units",
     "find_arch_box_catalogue_sizes",
     "find_concrete_ellipse_catalogue_size",

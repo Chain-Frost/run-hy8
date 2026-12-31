@@ -195,9 +195,11 @@ project-card evidence and native validation.
 
 ### Offline arch and metal box catalogues
 
-The HY-8 8.0.1.2 tables for Concrete Open-Bottom Arch, High-Profile Arch,
+See the [geometry audit](docs/shapedb_geometry_audit.md) and [Windows comparison procedure](docs/work/native-arch-comparison.md) for the six families and their limitations.
+
+The HY-8 8.0.1.2 tables for Arch (Open Bottom), Concrete Open-Bottom Arch, High-Profile Arch,
 Low-Profile Arch, and Metal Box are available for offline size and area
-lookup. Use `span_m` for concrete open-bottom arches and metal boxes, or
+lookup. Use `span_m` for open-bottom arches and metal boxes, or
 `max_span_m` with an optional `bottom_span_m` for high- and low-profile arches.
 
 ```python
@@ -206,8 +208,8 @@ from run_hy8 import ArchBoxCatalogueMaterial, ArchBoxCatalogueShape, find_arch_b
 matches = find_arch_box_catalogue_sizes(
     shape=ArchBoxCatalogueShape.HIGH_PROFILE_ARCH,
     material=ArchBoxCatalogueMaterial.CORRUGATED_STEEL,
-    max_span_m=6.7056,
-    rise_m=4.2672,
+    max_span_m=6.9596,
+    rise_m=4.445,
 )
 for size in matches:
     print(size.bottom_span_m, size.area_m2, size.table_path, size.row_index_zero_based)
@@ -216,7 +218,7 @@ for size in matches:
 Matching checks each supplied dimension independently within 2 micrometres
 by default and returns all matching source rows. Browse every row for a
 shape and material with `arch_box_catalogue_for`. Dimensions and areas retain
-their native feet and square feet alongside SI properties. Concrete
+their native feet, secondary inches and square feet alongside SI properties. Concrete
 open-bottom entries retain source notes and the stored span-to-rise value.
 See [the catalogue evidence](reference_docs/catalogue/README.md#arch-and-metal-box-catalogues)
 for table coverage and units. Project-file support and hydraulic validation

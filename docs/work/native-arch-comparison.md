@@ -1,0 +1,125 @@
+# Windows native HY-8 comparison for arches and metal boxes
+
+ARC-09 covers future comparison using GUI-saved projects in HY-8 8.0.1.2.
+The checked-in tests use synthetic evidence. Native runs and independent
+hydraulic comparisons remain pending.
+
+## Prepare the cases
+
+From the repository root, install the development dependencies and generate
+the plan. PowerShell 7 writes the redirected JSON as UTF-8 by default.
+
+```powershell
+python -m pip install -e ".[dev]"
+python -m pytest -q tests/test_native_arch_comparison.py
+python scripts/compare_native_arch_cases.py prepare > arch-plan.json
+```
+
+The prepare command works without Windows or a local HY-8 installation. It
+checks the retained ShapeDB export against its pinned digest and prints the
+planned inputs, native parameters, combined SI dimensions, sampled geometry
+flags, source paths and a manifest template for each case. Use `--case CASE_ID`
+to select a case. Repeat the option to select several.
+
+| Case ID | ShapeDB selection |
+| --- | --- |
+| `pipe-arch-concrete` | Pipe Arch, Concrete, Category 1/Sub Category 1, row 0, 18 x 11 in |
+| `pipe-arch-steel-plate` | Pipe Arch, Steel Structural Plate, Category 1/Sub Category 1, row 17 |
+| `pipe-arch-73x55-c1` | Pipe Arch, Steel or Aluminum, Category 1/Sub Category 3, row 2, 73 x 55 in |
+| `pipe-arch-73x55-c2` | Pipe Arch, Steel or Aluminum, Category 2/Sub Category 3, row 5, 73 x 55 in |
+| `metal-open-bottom-arch` | Arch, Open Bottom, Corrugated Steel, Category 1/Sub Category 1, row 9 |
+| `concrete-open-bottom-arch` | Concrete Open-Bottom Arch, Concrete, Category 1/Sub Category 1, row 0 |
+| `high-profile-19-ft-bottom` | High-Profile Arch, Corrugated Steel, Category 1/Sub Category 1, row 3, 22 ft 10 in max span, 14 ft 7 in rise, 19 ft 10 in bottom span |
+| `high-profile-20-ft-bottom` | High-Profile Arch, Corrugated Steel, Category 1/Sub Category 1, row 5, 22 ft 11 in max span, 14 ft rise, 20 ft bottom span |
+| `low-profile-arch` | Low-Profile Arch, Corrugated Steel, Category 1/Sub Category 1, row 0 |
+| `metal-box` | Metal Box, Corrugated Aluminum, Category 1/Sub Category 1, row 0 |
+
+The two 73 x 55 in pipe arches have different native area and geometry values.
+Review each against its own table and zero-based source row. The two
+high-profile rows have the same whole-foot max span and rise fields.
+The companion inch fields distinguish their actual selections. Keep any
+sampled geometry findings in the review and describe a defensible geometry
+basis for the independent comparison.
+
+## Capture the GUI project and independent reference
+
+1. Confirm the GUI and runner use HY-8 8.0.1.2 and retain evidence of the
+   observed GUI version. The runner verifies the executable FileVersion
+   through Windows PowerShell and checks the ShapeDB next to the executable
+   against the 8.0.1.2 source pin. It records the checked version and digest.
+2. Create each project in the HY-8 GUI, with SI display units and one crossing
+   and culvert named as shown in the plan. Enter its three user-defined flows
+   and the specified station, invert, tailwater and flat roadway values.
+   Use a straight inlet that is supported for the selected shape/material.
+   Keep one barrel with no roadway flow or overtopping at the target flows.
+   Save the original GUI project as `<evidence>/<case-id>/gui.hy8`. Record
+   the full catalogue selection, exact inlet and any other applicable options,
+   roughnesses, section dimensions and bed or embedment treatment where
+   applicable. Retain a GUI review file or an archive of screenshots and notes.
+   Zero-based row indices identify offline source records. HY-8 project
+   selectors are established by the saved GUI project and supporting evidence.
+   Verify the selected material, category, subcategory and table row manually
+   in the GUI, including dimensions and shape-specific settings. The runner
+   checks the saved project header and crossing and culvert names.
+3. Obtain an independent hydraulic reference for the same section, inlet,
+   roughness, barrel arrangement, datums, boundary conditions and flow targets.
+   Retain its inputs, source and original outputs as a file or archive.
+   Describe the comparison basis and any applicable numerical limitations.
+   A normal-depth-only calculation cannot establish comparable crossing
+   headwater. Results from the candidate execution cannot serve as its
+   independent reference. Leave cases pending if comparable reference
+   evidence is unavailable.
+4. Copy each case's `manifest_template` to
+   `<evidence>/<case-id>/case.json` as UTF-8 JSON. Keep the plan's prescribed
+   input fields, fill the GUI and reference provenance fields, and provide
+   the exact reviewed settings in both `inputs` objects. For example,
+   `section_geometry` identifies the selected row, dimensions, units,
+   interpretation and material geometry details. Put site, roadway,
+   loss options and open-bottom treatment or other applicable settings in
+   `additional_settings`. The two completed input records must agree.
+   The GUI and reference evidence names are filenames in the case directory.
+   Use distinct supporting artifacts. Record each SHA-256 digest in
+   lowercase and retain the evidence corresponding to that digest.
+
+```powershell
+(Get-FileHash -Algorithm SHA256 -LiteralPath ".\evidence\pipe-arch-concrete\gui.hy8").Hash.ToLowerInvariant()
+```
+
+Fill each reference row's headwater elevation in metres at the agreed
+datum, culvert and roadway discharge in cubic metres per second, and culvert
+outlet velocity in metres per second. Preserve plan flow order. Choose the
+absolute tolerances before native execution and record the basis, including
+source precision and any justified limits of the comparison. These cases
+expect positive culvert flow and velocity, headwater elevation above the
+inlet invert, zero roadway flow and a mass balance within 0.015 m3/s,
+which allows for the native report rounding of three discharge fields.
+
+## Execute and retain evidence
+
+```powershell
+python scripts/compare_native_arch_cases.py run --evidence .\evidence --output .\arch-comparison-001 --exe 'C:\Program Files\HY-8 8.00\HY864.exe'
+```
+
+Supply a fresh output directory for each run. Each case copies the original
+GUI project and evidence, then runs `-OpenRunSave` on a separate copy without
+result sidecars. The runner requires a successful exit, a new nonempty RST
+summary with declared SI units, one crossing and culvert, and unique reported
+rows at each target flow using the RST rounding tolerance. It retains the
+RST, RSQL when produced, and other written files. Any reported flow type is
+retained as a diagnostic. The hydraulic comparison covers the four numeric
+metrics listed above.
+
+Review `comparison.json` for per-metric native and reference values, signed
+deltas, tolerances and case status. It also records the exact command,
+executable and source hashes, process output and artifact hashes. A case can
+report `matched`, `discrepancy`, `invalid_or_missing_evidence`, or
+`native_run_failed`. The command returns a nonzero status when any selected
+case fails to match. Keep the raw evidence alongside the JSON and document
+any discrepancies as observed. Matching the chosen cases establishes
+evidence for their reviewed geometry, boundary conditions, flow range and
+outputs. Broader shape coverage requires its own evidence.
+
+Record the tested Git branch and commit, HY-8 build, exact command, reference source
+versions, comparison status for each case and evidence location in the
+Windows follow-up. Post the findings to the existing run-hy8 PR #36 when
+authorized.

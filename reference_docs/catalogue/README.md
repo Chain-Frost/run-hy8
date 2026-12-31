@@ -102,6 +102,8 @@ contains these rows from the same pinned ShapeDB.
 
 | Shape | Material | Tables | Rows |
 | --- | --- | ---: | ---: |
+| Arch, Open Bottom | Corrugated Aluminum | 1 | 61 |
+| Arch, Open Bottom | Corrugated Steel | 1 | 61 |
 | Concrete Open-Bottom Arch | Concrete | 13 | 319 |
 | High-Profile Arch | Corrugated Aluminum | 1 | 36 |
 | High-Profile Arch | Corrugated Steel | 1 | 36 |
@@ -110,22 +112,19 @@ contains these rows from the same pinned ShapeDB.
 | Metal Box | Corrugated Aluminum | 1 | 87 |
 | Metal Box | Corrugated Steel | 1 | 136 |
 
-Filter `catalogue_sizes.csv` to these shape paths and keep the columns
-`table_path,row_index_zero_based,Span,Rise,Area,Span To Rise,Notes,Max Span,Bottom Span`
-in source order to reproduce the snapshot. Stored values are English. Span,
-Rise, Max Span and Bottom Span are in feet, and Area is in square feet.
-The profile arch tables carry both Max Span and Bottom Span. Concrete
-open-bottom tables carry Span To Rise with a source unit label of `%`. The
-snapshot preserves the stored value as-is, including values that differ
-from the ratio of the stored Span and Rise columns. All 108 nonempty concrete
-notes are retained. The API represents blank concrete notes with an empty
-string and parameters absent from a table with `None`.
+The 788 rows retain primary lengths in feet and areas in square feet.
+The named CSV alone omits secondary fields. For each row the generator
+also reads `Parameters/<dimension> 2/Data` in the full JSON where present
+and checks the inch label. The SI lookup adds both components. For example,
+high-profile steel row 3 has 22 ft 10 in maximum span, 14 ft 7 in rise
+and 19 ft 10 in bottom span. Row 5 is 22 ft 11 in by 14 ft with a 20 ft
+bottom span. Treating only the feet fields as dimensions conflated them.
 
-Dimension matches preserve distinctions in the source. For example, the
-22 ft Max Span × 14 ft Rise pair in High-Profile Arch, Corrugated Steel
-maps to rows 3 and 5 with 19 ft and 20 ft Bottom Span, respectively.
-Some rows repeat every recorded length. Native project selectors, geometry
-array interpretation and hydraulic behaviour require separate evidence.
+Two 42 ft by 10 ft concrete rows still match across categories. Keep
+the table path and row index. Preserve all 108 nonempty notes and the
+native span-to-rise value without rescaling the source percentage label.
+These records establish nominal lookup only. A missing or discrepant
+geometry array must never be replaced with an inferred hydraulic profile.
 
 ## Reproduce
 
