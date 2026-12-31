@@ -239,6 +239,11 @@ Profile fields in `raw_fields` retain the original strings. See the
 [HY-8 control-depth qualifier legend](docs/headwater_helpers.md#hy-8-control-depth-qualifiers)
 for the meaning and limitations of `*` and `**`.
 
+Use `parse_rst_with_units` when an audit needs the declared unit, applied conversion
+factor and effective SI unit for each retained report field. The
+[wheel catalogue](src/run_hy8/capabilities.json) contains a runnable synthetic report
+example. With Ryan Tools installed, open it using `ryan-tools guide hy8.read_rst_report`.
+
 These utilities power `scripts/batch_hy8_compare.py` and let you automate regression checks without opening the HY-8 GUI.
 
 ## HY-8 executable location
