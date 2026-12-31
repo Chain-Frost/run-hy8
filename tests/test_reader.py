@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+from importlib.resources import files
 from pathlib import Path
 from subprocess import CompletedProcess
 
@@ -17,6 +18,11 @@ from run_hy8.units import cfs_to_cms
 from run_hy8.writer import Hy8FileWriter
 
 EXAMPLE_FILE: Path = Path(__file__).resolve().parent / "example_crossings.hy8"
+
+
+def test_packaged_example_matches_unchanged_reader_fixture() -> None:
+    fixture = files("run_hy8").joinpath(EXAMPLE_FILE.name)
+    assert fixture.read_bytes() == EXAMPLE_FILE.read_bytes()
 
 
 def test_loads_example_crossings(tmp_path: Path) -> None:

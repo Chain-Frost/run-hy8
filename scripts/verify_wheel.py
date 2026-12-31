@@ -58,6 +58,10 @@ def verify_wheel(wheel: Path, root: Path = PROJECT_ROOT) -> None:
             for path in source.rglob("*")
             if path.is_file() and path.suffix in (".py", ".typed")
         }
+        for name in ("capabilities.json", "example_crossings.hy8"):
+            path = source / name
+            if path.is_file():
+                required[f"run_hy8/{name}"] = path
         if "run_hy8/py.typed" not in names:
             msg = "Wheel is missing py.typed"
             raise ValueError(msg)
