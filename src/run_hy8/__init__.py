@@ -1,6 +1,15 @@
 """Public API for run-hy8, a package to interact with the HY-8 hydraulics program."""
 
 from ._flow_range import validate_flow_range_precision
+from .arch_box_catalogue import (
+    ARCH_BOX_CATALOGUE_MATCH_TOLERANCE_M,
+    ARCH_BOX_CATALOGUE_SOURCE_SHA256,
+    ArchBoxCatalogueMaterial,
+    ArchBoxCatalogueShape,
+    ArchBoxCatalogueSize,
+    arch_box_catalogue_for,
+    find_arch_box_catalogue_sizes,
+)
 from .classes_references import UnitSystem
 from .config import load_project_from_json, project_from_mapping
 from .ellipse_catalogue import (
@@ -34,6 +43,14 @@ from .models import (
     TailwaterDefinition,
 )
 from .overtopping import RoadwayOvertoppingError, RoadwayOvertoppingWarning, check_roadway_overtopping
+from .pipe_arch_catalogue import (
+    PIPE_ARCH_CATALOGUE_MATCH_TOLERANCE_M,
+    PIPE_ARCH_CATALOGUE_SOURCE_SHA256,
+    PipeArchCatalogueSize,
+    PipeArchMaterial,
+    find_pipe_arch_catalogue_sizes,
+    pipe_arch_catalogue_for_material,
+)
 from .reader import culvert_dataframe, load_project_from_hy8
 from .results import (
     Hy8CulvertResult,
@@ -63,9 +80,16 @@ from .unit_contracts import field_units
 from .writer import Hy8FileWriter
 
 __all__: list[str] = [
+    "ARCH_BOX_CATALOGUE_MATCH_TOLERANCE_M",
+    "ARCH_BOX_CATALOGUE_SOURCE_SHA256",
     "CONCRETE_ELLIPSE_CATALOGUE",
     "ELLIPSE_CATALOGUE_MATCH_TOLERANCE_M",
+    "PIPE_ARCH_CATALOGUE_MATCH_TOLERANCE_M",
+    "PIPE_ARCH_CATALOGUE_SOURCE_SHA256",
     "STEEL_OR_ALUMINUM_ELLIPSE_CATALOGUE",
+    "ArchBoxCatalogueMaterial",
+    "ArchBoxCatalogueShape",
+    "ArchBoxCatalogueSize",
     "CircularConcreteInlet",
     "CircularCorrugatedSteelInlet",
     "CircularHdpeInlet",
@@ -92,6 +116,8 @@ __all__: list[str] = [
     "InletType",
     "LegacyInletConfigurationWarning",
     "ParsedReport",
+    "PipeArchCatalogueSize",
+    "PipeArchMaterial",
     "ReportUnitEvidence",
     "RoadwayOvertoppingError",
     "RoadwayOvertoppingPolicy",
@@ -103,11 +129,14 @@ __all__: list[str] = [
     "TailwaterDefinition",
     "TailwaterType",
     "UnitSystem",
+    "arch_box_catalogue_for",
     "check_roadway_overtopping",
     "culvert_dataframe",
     "field_units",
+    "find_arch_box_catalogue_sizes",
     "find_concrete_ellipse_catalogue_size",
     "find_ellipse_catalogue_size",
+    "find_pipe_arch_catalogue_sizes",
     "find_steel_or_aluminum_ellipse_catalogue_size",
     "load_project_from_hy8",
     "load_project_from_json",
@@ -115,6 +144,7 @@ __all__: list[str] = [
     "parse_rsql_with_units",
     "parse_rst",
     "parse_rst_with_units",
+    "pipe_arch_catalogue_for_material",
     "project_from_mapping",
     "read_hy8_path_file",
     "resolve_hy8_path",
