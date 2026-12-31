@@ -21,6 +21,13 @@ if importlib.metadata.version('run-hy8') != sys.argv[2]:
     raise RuntimeError('Installed version differs')
 if not importlib.resources.files('run_hy8').joinpath('py.typed').is_file():
     raise RuntimeError('Missing typed marker')
+if len(run_hy8.pipe_arch_catalogue_for_material(run_hy8.PipeArchMaterial.CONCRETE)) != 17:
+    raise RuntimeError('Missing concrete pipe arch catalogue entries')
+if len(run_hy8.arch_box_catalogue_for(
+    shape=run_hy8.ArchBoxCatalogueShape.CONCRETE_OPEN_BOTTOM_ARCH,
+    material=run_hy8.ArchBoxCatalogueMaterial.CONCRETE,
+)) != 319:
+    raise RuntimeError('Missing concrete open-bottom arch catalogue entries')
 for name in run_hy8.__all__:
     getattr(run_hy8, name)
 print('Installed-wheel smoke test passed')

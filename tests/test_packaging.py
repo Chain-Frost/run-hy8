@@ -105,8 +105,22 @@ def test_wrapper_never_installs_after_failure(tmp_path: Path) -> None:
     assert not (tmp_path / "installed.txt").exists()
 
 
-@pytest.mark.parametrize("defect", ["version", "license", "typed", "source", "development", "filename"])
-def test_verifier_rejects_invalid_contents(tmp_path: Path, defect: str) -> None:
+@pytest.mark.parametrize(
+    "defect",
+    [
+        "version",
+        "license",
+        "typed",
+        "source",
+        "development",
+        "filename",
+        "missing_data",
+        "stale_data",
+        "extra_data",
+        "none",
+    ],
+)
+def test_verifier_checks_exact_contents(tmp_path: Path, defect: str) -> None:
     root = tmp_path / "project"
     package = root / "src" / "run_hy8"
     package.mkdir(parents=True)
@@ -116,6 +130,9 @@ def test_verifier_rejects_invalid_contents(tmp_path: Path, defect: str) -> None:
     (root / "pyproject.toml").write_text(
         '[project]\nname="run-hy8"\nversion="2026.09.08.1"\nlicense="SUL-1.0"\nrequires-python=">=3.14"\n'
     )
+    with (root / "pyproject.toml").open("a", encoding="utf-8") as handle:
+        handle.write('[tool.setuptools.package-data]\nrun_hy8 = ["py.typed", "_pipe_arch_catalogue.csv"]\n')
+    (package / "_pipe_arch_catalogue.csv").write_bytes(b"catalogue")
     info = "run_hy8-2026.9.8.1.dist-info"
     members = {
         "run_hy8/__init__.py": b"# package\n",
@@ -126,6 +143,10 @@ def test_verifier_rejects_invalid_contents(tmp_path: Path, defect: str) -> None:
             b"License-File: LICENSE\nRequires-Python: >=3.14\n\n"
         ),
     }
+    if defect != "missing_data":
+        members["run_hy8/_pipe_arch_catalogue.csv"] = b"stale" if defect == "stale_data" else b"catalogue"
+    if defect == "extra_data":
+        members["run_hy8/unrelated.csv"] = b"development"
     if defect == "version":
         members[f"{info}/METADATA"] = members[f"{info}/METADATA"].replace(b"2026.9.8.1", b"2025.1.1.1")
     elif defect == "license":
@@ -140,5 +161,8 @@ def test_verifier_rejects_invalid_contents(tmp_path: Path, defect: str) -> None:
     with zipfile.ZipFile(wheel, "w") as archive:
         for name, content in members.items():
             archive.writestr(name, content)
+    if defect == "none":
+        builder.verify_wheel(wheel, root)
+        return
     with pytest.raises(ValueError, match=r"filename|metadata|LICENSE|typed|source|development"):
         builder.verify_wheel(wheel, root)

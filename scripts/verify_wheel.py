@@ -58,6 +58,13 @@ def verify_wheel(wheel: Path, root: Path = PROJECT_ROOT) -> None:
             for path in source.rglob("*")
             if path.is_file() and path.suffix in (".py", ".typed")
         }
+        config = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+        package_data = config.get("tool", {}).get("setuptools", {}).get("package-data", {})
+        for filename in package_data.get("run_hy8", []):
+            if Path(filename).name != filename or not (source / filename).is_file():
+                msg = f"Missing or invalid declared package source: {filename}"
+                raise ValueError(msg)
+            required[f"run_hy8/{filename}"] = source / filename
         if "run_hy8/py.typed" not in names:
             msg = "Wheel is missing py.typed"
             raise ValueError(msg)
