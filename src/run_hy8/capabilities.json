@@ -28,6 +28,14 @@
     "requires": [],
     "native": false,
     "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "HY-8 v8 project cards store lengths and discharge in ft and ft³/s. The reader converts supported input cards to m and m³/s and can retain the UNITS display flag separately. Unreadable files raise OSError. Malformed projects and invalid or duplicate flags in the opt-in mode raise ValueError. The reader contract covers offline input decoding only.",
+        "references": [
+          "https://github.com/Chain-Frost/run-hy8/blob/f35cc42fd22bb0d586e51a658cd7ee8669827b19/docs/unit_contracts.md#unit-contracts-and-metadata",
+          "https://github.com/Chain-Frost/run-hy8/blob/f35cc42fd22bb0d586e51a658cd7ee8669827b19/src/run_hy8/reader.py#L39-L68"
+        ]
+      },
       "numerical_regression": {
         "status": "supported",
         "scope": "Offline fixture replay and card rejection tests verify supported input decoding, SI conversion, and display flag handling in the released reader.",
@@ -67,6 +75,14 @@
     "requires": [],
     "native": false,
     "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "Supported v8 RST summary fields normalize declared cms/cfs to m³/s and m/ft to m. Incompatible labels on recognized fields are rejected and unlabelled legacy fields retain unknown source units. Flow matching uses the printed half-increment converted to SI. This contract covers offline parsing of existing outputs.",
+        "references": [
+          "https://github.com/Chain-Frost/run-hy8/blob/f35cc42fd22bb0d586e51a658cd7ee8669827b19/docs/unit_contracts.md#result-source-evidence",
+          "https://github.com/Chain-Frost/run-hy8/blob/f35cc42fd22bb0d586e51a658cd7ee8669827b19/src/run_hy8/results.py#L187-L215"
+        ]
+      },
       "numerical_regression": {
         "status": "supported",
         "scope": "Released parser tests cover equivalent SI and English values, declared and unlabelled unit fields, and rejection of ambiguous discharge matches and non-finite headwater.",
