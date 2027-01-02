@@ -67,7 +67,69 @@ the GUI `BARRELDATA`/`BARRELGEOMETRY` mapping still requires evidence from
 GUI-selected and saved catalogue entries. This extraction makes no production
 support or hydraulic-validity claim.
 
+## Pipe Arch catalogue
+
+The offline runtime snapshot in `src/run_hy8/_pipe_arch_catalogue.csv` contains
+every row with a `/Pipe Arch/` table path in `catalogue_sizes.csv`. It keeps
+the full HDF5 table path, zero-based source row, and the eight native parameters.
+The source pin is the same HY-8 8.0.1.2 ShapeDB hash listed above.
+
+| Material | Tables | Rows |
+| --- | ---: | ---: |
+| Concrete | 1 | 17 |
+| Steel or Aluminum | 4 | 51 |
+| Steel Structural Plate | 3 | 66 |
+| Aluminum Structural Plate | 2 | 92 |
+
+All ten tables store English values. Span, Rise, Br, Tr, Cr and B are in
+inches, Area is in square feet, and Manning's n carries no unit label.
+Filtering the reference CSV to Pipe Arch and retaining
+`table_path,row_index_zero_based,Span,Rise,Area,Mannings n,Br,Tr,Cr,B`
+reproduces the runtime rows in source order.
+
+Span and rise can repeat across tables for the same material. For example,
+the 73 in × 55 in Steel or Aluminum entry occurs at row 2 in Category 1,
+Sub Category 3, and at row 5 in Category 2, Sub Category 3. Their areas and
+geometry differ. The lookup returns both rows with their respective table
+paths so the caller can select a source entry. The catalogue and its units
+establish the offline data contract. HY-8-saved projects and native results
+are needed to establish the project-file and hydraulic contracts.
+
+## Arch and metal box catalogues
+
+The offline runtime snapshot in `src/run_hy8/_arch_box_catalogue.csv`
+contains these rows from the same pinned ShapeDB.
+
+| Shape | Material | Tables | Rows |
+| --- | --- | ---: | ---: |
+| Arch, Open Bottom | Corrugated Aluminum | 1 | 61 |
+| Arch, Open Bottom | Corrugated Steel | 1 | 61 |
+| Concrete Open-Bottom Arch | Concrete | 13 | 319 |
+| High-Profile Arch | Corrugated Aluminum | 1 | 36 |
+| High-Profile Arch | Corrugated Steel | 1 | 36 |
+| Low-Profile Arch | Corrugated Aluminum | 1 | 26 |
+| Low-Profile Arch | Corrugated Steel | 1 | 26 |
+| Metal Box | Corrugated Aluminum | 1 | 87 |
+| Metal Box | Corrugated Steel | 1 | 136 |
+
+The 788 rows retain primary lengths in feet and areas in square feet.
+The named CSV alone omits secondary fields. For each row the generator
+also reads `Parameters/<dimension> 2/Data` in the full JSON where present
+and checks the inch label. The SI lookup adds both components. For example,
+high-profile steel row 3 has 22 ft 10 in maximum span, 14 ft 7 in rise
+and 19 ft 10 in bottom span. Row 5 is 22 ft 11 in by 14 ft with a 20 ft
+bottom span. Treating only the feet fields as dimensions conflated them.
+
+Two 42 ft by 10 ft concrete rows still match across categories. Keep
+the table path and row index. Preserve all 108 nonempty notes and the
+native span-to-rise value without rescaling the source percentage label.
+These records establish nominal lookup only. A missing or discrepant
+geometry array must never be replaced with an inferred hydraulic profile.
+
 ## Reproduce
+
+Run `python scripts/generate_arch_catalogues.py` to rebuild both packaged CSVs from the pinned size export. The script checks the original manifest digest after restoring CSV line endings.
+
 
 From the repository root, using Python with `h5py` and `numpy` installed:
 

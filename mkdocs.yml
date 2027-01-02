@@ -16,6 +16,11 @@ nav:
   - Unit Contracts: unit_contracts.md
   - Headwater and Flow Helpers: headwater_helpers.md
   - HY-8 v8 Inlet Configurations: hy8_v8_inlet_configurations.md
+  - ShapeDB arch geometry: shapedb_geometry_audit.md
+  - Arch discrepancy register: arch_register.md
+  - Catalogue dimensions: arch_dimension_evidence.md
+  - Circular arch reconstruction: arch_circles.md
+  - Native arch comparisons: work/native-arch-comparison.md
   - Roadway Overtopping: roadway_overtopping.md
   - Packaging: packaging.md
   - PyPI Publishing: pypi_publishing.md

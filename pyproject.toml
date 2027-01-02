@@ -29,6 +29,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+audit = ["numpy", "scipy"]
 excel = ["openpyxl>=3.1.5"]
 analyst = ["openpyxl>=3.1.5", "ryan-core>=26.12.28.1"]
 dev = ["build", "pandas-stubs", "pyright", "ruff==0.16.6", "pytest", "pytest-cov", "mkdocs", "mkdocs-material", "mkdocstrings[python]", "numpydoc>=1.11"]
@@ -37,7 +38,7 @@ dev = ["build", "pandas-stubs", "pyright", "ruff==0.16.6", "pytest", "pytest-cov
 where = ["src"]
 
 [tool.setuptools.package-data]
-run_hy8 = ["py.typed", "capabilities.json", "example_crossings.hy8"]
+run_hy8 = ["py.typed", "capabilities.json", "example_crossings.hy8", "_arch_box_catalogue.csv", "_pipe_arch_catalogue.csv"]
 
 [tool.pyright]
 include = ["src/run_hy8"]

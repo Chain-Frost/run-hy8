@@ -164,6 +164,66 @@ The empirical file-format findings and extension guidance are recorded in
 Once an `.hy8` file exists you can run HY-8 with `run_hy8.executor.Hy8Executable`. Each high-level action returns
 a `CompletedProcess` so scripting layers can inspect stdout/stderr or retry with different parameters.
 
+### Offline Pipe Arch catalogue
+
+The HY-8 8.0.1.2 Pipe Arch catalogue is available for offline size and
+geometry lookup. It contains 226 source rows across concrete, steel or
+aluminum, steel structural plate, and aluminum structural plate.
+
+```python
+from run_hy8 import PipeArchMaterial, find_pipe_arch_catalogue_sizes
+
+matches = find_pipe_arch_catalogue_sizes(
+    span_m=0.4572,
+    rise_m=0.2794,
+    material=PipeArchMaterial.CONCRETE,
+)
+for size in matches:
+    print(size.area_m2, size.manning_n, size.table_path, size.row_index_zero_based)
+```
+
+The lookup returns every matching row, including distinct catalogue rows
+with the same dimensions. A missing size returns an empty tuple. Span and
+rise are orientation-sensitive and compared independently in metres with
+a default absolute tolerance of 2 micrometres. Use
+`pipe_arch_catalogue_for_material` to browse every row for one material.
+Each row retains the original dimensions and geometry values, with SI
+properties for length and area. The source and unit conventions are recorded
+in [the catalogue evidence](reference_docs/catalogue/README.md#pipe-arch-catalogue).
+Pipe Arch project reading, writing and execution require separate
+project-card evidence and native validation.
+
+### Offline arch and metal box catalogues
+
+See the [geometry audit](docs/shapedb_geometry_audit.md) and [Windows comparison procedure](docs/work/native-arch-comparison.md) for the six families and their limitations.
+
+The HY-8 8.0.1.2 tables for Arch (Open Bottom), Concrete Open-Bottom Arch, High-Profile Arch,
+Low-Profile Arch, and Metal Box are available for offline size and area
+lookup. Use `span_m` for open-bottom arches and metal boxes, or
+`max_span_m` with an optional `bottom_span_m` for high- and low-profile arches.
+
+```python
+from run_hy8 import ArchBoxCatalogueMaterial, ArchBoxCatalogueShape, find_arch_box_catalogue_sizes
+
+matches = find_arch_box_catalogue_sizes(
+    shape=ArchBoxCatalogueShape.HIGH_PROFILE_ARCH,
+    material=ArchBoxCatalogueMaterial.CORRUGATED_STEEL,
+    max_span_m=6.9596,
+    rise_m=4.445,
+)
+for size in matches:
+    print(size.bottom_span_m, size.area_m2, size.table_path, size.row_index_zero_based)
+```
+
+Matching checks each supplied dimension independently within 2 micrometres
+by default and returns all matching source rows. Browse every row for a
+shape and material with `arch_box_catalogue_for`. Dimensions and areas retain
+their native feet, secondary inches and square feet alongside SI properties. Concrete
+open-bottom entries retain source notes and the stored span-to-rise value.
+See [the catalogue evidence](reference_docs/catalogue/README.md#arch-and-metal-box-catalogues)
+for table coverage and units. Project-file support and hydraulic validation
+require separate native evidence.
+
 ## TUFLOW integration ownership
 
 TUFLOW-specific culvert ingestion and batch evaluation live in
